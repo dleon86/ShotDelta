@@ -7,6 +7,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.dleon86.shotdelta.ui.home.HomeScreen
+import com.dleon86.shotdelta.ui.review.ReviewScreen
 import com.dleon86.shotdelta.ui.session.ActiveSessionScreen
 import com.dleon86.shotdelta.ui.session.NewSessionScreen
 import com.dleon86.shotdelta.ui.settings.SettingsScreen
@@ -50,6 +51,9 @@ fun ShotDeltaNav() {
                 onTakePhoto = { nav.navigate("capture/$id") },
                 onReview = { photoId -> nav.navigate("review/$photoId") },
             )
+        }
+        composable("review/{photoId}", listOf(navArgument("photoId") { type = NavType.LongType })) {
+            ReviewScreen(photoId = it.arguments!!.getLong("photoId"), onDone = back)
         }
         composable("ammo") { AmmoScreen(onBack = back) }
         composable("shooters") { ShootersScreen(onBack = back) }
