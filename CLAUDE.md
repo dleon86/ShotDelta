@@ -11,6 +11,20 @@ Native Android app (Kotlin) for logging air-gun target practice and calibrating 
 - Wants working software fast: something to try at the backstop, then iterate.
 - Develops on Windows 11 (PowerShell plus Git Bash). Installs to the phone from Android Studio over USB or Wi-Fi debugging.
 
+## Build and test
+
+From Git Bash (the system Java is 11; Gradle needs Android Studio's bundled JDK):
+
+```bash
+export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
+./gradlew :domain:test :vision:test :app:testDebugUnitTest   # all tests (vision tests use shots/001)
+./gradlew :app:installDebug                                   # install on the connected Pixel
+```
+
+- `vision` tests write debug images (straightened photos, detected holes) to `vision/build/debug/`.
+- `app` unit tests run under Robolectric with `@Config(application = Application::class)`, because `ShotDeltaApp` loads Android OpenCV natives that don't exist on the JVM. Desktop OpenCV (openpnp) stands in.
+- Hole detection's baseline on `shots/001` is 18 of 24 hand-marked holes (`HoleDetectorTest`). Raise it when detection improves; never lower it silently.
+
 ## Stack
 
 - Kotlin, Jetpack Compose (Material 3), CameraX, OpenCV for Android, Room.
