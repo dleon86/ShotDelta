@@ -1,5 +1,7 @@
 package com.dleon86.shotdelta.process
 
+import android.util.Log
+import com.dleon86.shotdelta.data.Photo
 import com.dleon86.shotdelta.data.PhotoStatus
 import com.dleon86.shotdelta.data.PhotoStore
 import com.dleon86.shotdelta.data.ShotGroup
@@ -12,7 +14,10 @@ import com.dleon86.shotdelta.vision.PaperDetector
 import com.dleon86.shotdelta.vision.Quad
 import com.dleon86.shotdelta.vision.Rectifier
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.opencv.core.Mat
 import org.opencv.core.MatOfInt
 import org.opencv.imgcodecs.Imgcodecs
 import java.io.File
@@ -35,88 +40,118 @@ sealed interface ProcessResult {
 /**
  * The whole pipeline for one saved photo: find the sheet, straighten it, align it to the previous
  * photo, then (for every photo after the baseline) find the new holes and record them as a group.
- * Safe to run again on the same photo, e.g. after the user fixes the corners: the existing group is
- * kept and only its automatic detections are refreshed.
+ *
+ * Rules that keep groups honest:
+ *  - Every photo after the baseline gets a group, even if processing fails, so shots are never lost.
+ *  - Holes are only detected against the immediately previous photo. If that one isn't processed,
+ *    the group starts empty rather than absorbing the missing group's holes.
+ *  - Re-running a photo keeps its group's own settings and the user's hole edits.
+ *  - One photo is processed at a time, so the same photo can't produce two groups.
  */
 class ProcessPhoto(private val repo: ShotRepository, private val store: PhotoStore) {
+    private val lock = Mutex()
 
     suspend operator fun invoke(
         photoId: Long,
         manualQuad: Quad? = null,
         next: NextGroupSettings? = null,
-    ): ProcessResult = withContext(Dispatchers.Default) {
-        val photo = requireNotNull(repo.getPhoto(photoId)) { "No photo $photoId" }
-        val session = requireNotNull(repo.getSession(photo.sessionId)) { "No session ${photo.sessionId}" }
-        val target = Targets.byId(session.targetId)
+    ): ProcessResult = lock.withLock { process(photoId, manualQuad, next) }
 
-        val original = loadUpright(File(photo.originalPath))
-        val quad = manualQuad ?: PaperDetector.detect(original)
-        if (quad == null) {
-            repo.markFailed(photoId)
-            return@withContext ProcessResult.NoPaper(photoId)
+    /**
+     * Re-runs [photoId] (e.g. with hand-placed corners) and then every later photo in the session,
+     * since each later photo was aligned to and compared with this one.
+     */
+    suspend fun reprocessFrom(photoId: Long, manualQuad: Quad? = null): ProcessResult = lock.withLock {
+        val result = process(photoId, manualQuad, null)
+        val photo = repo.getPhoto(photoId) ?: return@withLock result
+        repo.photosFor(photo.sessionId).filter { it.index > photo.index }.sortedBy { it.index }.forEach { later ->
+            process(later.id, quadFromJson(later.quadJson), null)
         }
-        val rectified = Rectifier.rectify(original, quad, target)
+        result
+    }
 
-        // Align to the latest earlier photo that processed, so every photo shares the baseline's frame.
-        val previous = repo.photosFor(session.id)
-            .filter { it.index < photo.index && it.status == PhotoStatus.PROCESSED && it.rectifiedPath != null }
-            .maxByOrNull { it.index }
-            ?.let { Imgcodecs.imread(it.rectifiedPath!!) }
-        val aligned = if (previous == null || previous.empty()) rectified else Aligner.align(previous, rectified)
-
-        val out = store.rectifiedFile(session.id, photo.index)
-        Imgcodecs.imwrite(out.absolutePath, aligned, MatOfInt(Imgcodecs.IMWRITE_JPEG_QUALITY, 92))
-        repo.markProcessed(photoId, out.absolutePath, quadToJson(quad))
-
-        if (photo.index == 0 || previous == null || previous.empty()) {
-            return@withContext ProcessResult.Baseline(photoId)
+    /** Finishes photos that were saved but not fully processed (e.g. the app closed mid-way). */
+    suspend fun processPending(sessionId: Long) = lock.withLock {
+        repo.photosFor(sessionId).sortedBy { it.index }.forEach { p ->
+            val unfinished = p.status == PhotoStatus.CAPTURED ||
+                (p.status == PhotoStatus.PROCESSED && p.index > 0 && repo.groupForPhoto(p.id) == null)
+            if (unfinished) process(p.id, quadFromJson(p.quadJson), null)
         }
+    }
 
-        val existing = repo.groupForPhoto(photoId)
-        val settings = next ?: existing?.let { NextGroupSettings(it.shooterId, it.ammoId, it.distanceM, Vec2(it.aimX, it.aimY), it.shotsFired) }
-            ?: defaultSettings(session.id, session.distanceM, target.aimPoint)
-        val gun = repo.getGun(session.gunId)
-        val caliber = gun?.caliberMm ?: 4.5
-        val holes = HoleDetector.detectNew(previous, aligned, settings.shotsFired, caliber).map { it.centerMm }
-
-        val groupId = if (existing != null) {
-            repo.replaceDetected(existing.id, holes)
-            existing.id
-        } else {
-            repo.createGroup(
+    private suspend fun process(photoId: Long, manualQuad: Quad?, next: NextGroupSettings?): ProcessResult =
+        withContext(Dispatchers.Default) {
+            val photo = requireNotNull(repo.getPhoto(photoId)) { "No photo $photoId" }
+            val session = requireNotNull(repo.getSession(photo.sessionId)) { "No session ${photo.sessionId}" }
+            val target = Targets.byId(session.targetId)
+            val gun = repo.getGun(session.gunId)
+            val existing = repo.groupForPhoto(photoId)
+            // A group keeps its own settings; only a brand-new group uses what was picked for "next".
+            val settings = existing?.toSettings() ?: next ?: defaultSettings(session.id, session.distanceM, target.aimPoint)
+            val newGroup = if (photo.index > 0 && existing == null) {
                 ShotGroup(
-                    sessionId = session.id,
-                    photoId = photoId,
-                    index = photo.index,
-                    shooterId = settings.shooterId,
-                    ammoId = settings.ammoId,
-                    distanceM = settings.distanceM,
-                    aimX = settings.aim.x,
-                    aimY = settings.aim.y,
-                    windageClicks = gun?.windageClicks ?: 0,
-                    elevationClicks = gun?.elevationClicks ?: 0,
+                    sessionId = session.id, photoId = photoId, index = photo.index,
+                    shooterId = settings.shooterId, ammoId = settings.ammoId, distanceM = settings.distanceM,
+                    aimX = settings.aim.x, aimY = settings.aim.y,
+                    windageClicks = gun?.windageClicks ?: 0, elevationClicks = gun?.elevationClicks ?: 0,
                     shotsFired = settings.shotsFired,
-                ),
-                holes,
-            )
-        }
-        ProcessResult.NewGroup(groupId, found = repo.holesFor(groupId).size, expected = settings.shotsFired)
-    }
+                )
+            } else null
 
-    /** Re-runs any photos that were saved but never processed (e.g. the app closed mid-way). */
-    suspend fun processPending(sessionId: Long) {
-        repo.unprocessedPhotos(sessionId).sortedBy { it.index }.forEach { runCatching { invoke(it.id) } }
-    }
+            val mats = mutableListOf<Mat>() // released at the end: these are large native buffers
+            try {
+                val original = try {
+                    loadUpright(File(photo.originalPath)).also { mats += it }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Couldn't read photo $photoId", e)
+                    null
+                }
+                val quad = original?.let { manualQuad ?: PaperDetector.detect(it) }
+                if (original == null || quad == null) {
+                    repo.failPhoto(photoId, newGroup)
+                    return@withContext ProcessResult.NoPaper(photoId)
+                }
+                val rectified = Rectifier.rectify(original, quad, target).also { mats += it }
+
+                val earlier = repo.photosFor(session.id).filter { it.index < photo.index }
+                // Align to the latest processed earlier photo, so every photo shares the baseline's frame...
+                val reference = earlier.filter { it.isUsable() }.maxByOrNull { it.index }?.let { readImage(it) }?.also { mats += it }
+                val aligned = if (reference == null) rectified else Aligner.align(reference, rectified).also { mats += it }
+                // ...but only look for new holes against the photo taken right before this one.
+                val previousIsClean = earlier.maxByOrNull { it.index }?.let { it.index == photo.index - 1 && it.isUsable() } == true
+                val holes = if (photo.index > 0 && previousIsClean && reference != null) {
+                    HoleDetector.detectNew(reference, aligned, settings.shotsFired, gun?.caliberMm ?: 4.5).map { it.centerMm }
+                } else emptyList()
+
+                val out = store.rectifiedFile(session.id, photo.index)
+                Imgcodecs.imwrite(out.absolutePath, aligned, MatOfInt(Imgcodecs.IMWRITE_JPEG_QUALITY, 92))
+                val groupId = repo.finishProcessing(photoId, out.absolutePath, quadToJson(quad), existing?.id, newGroup, holes)
+                    ?: return@withContext ProcessResult.Baseline(photoId)
+                ProcessResult.NewGroup(groupId, found = repo.holesFor(groupId).size, expected = settings.shotsFired)
+            } finally {
+                mats.forEach { it.release() }
+            }
+        }
+
+    private fun Photo.isUsable() = status == PhotoStatus.PROCESSED && rectifiedPath != null && File(rectifiedPath).exists()
+
+    private fun readImage(p: Photo): Mat? = Imgcodecs.imread(p.rectifiedPath!!).takeIf { !it.empty() }
+
+    private fun ShotGroup.toSettings() = NextGroupSettings(shooterId, ammoId, distanceM, Vec2(aimX, aimY), shotsFired)
 
     private suspend fun defaultSettings(sessionId: Long, distanceM: Double, aim: Vec2): NextGroupSettings {
         val last = repo.groupsFor(sessionId).maxByOrNull { it.index }
-        return NextGroupSettings(
-            shooterId = last?.shooterId ?: repo.firstShooterId() ?: 0,
-            ammoId = last?.ammoId ?: repo.firstAmmoId() ?: 0,
-            distanceM = last?.distanceM ?: distanceM,
-            aim = last?.let { Vec2(it.aimX, it.aimY) } ?: aim,
-            shotsFired = last?.shotsFired ?: 5,
+        return last?.toSettings() ?: NextGroupSettings(
+            shooterId = repo.firstShooterId() ?: 0,
+            ammoId = repo.firstAmmoId() ?: 0,
+            distanceM = distanceM,
+            aim = aim,
+            shotsFired = 5,
         )
+    }
+
+    private companion object {
+        const val TAG = "ShotDelta"
     }
 }
 

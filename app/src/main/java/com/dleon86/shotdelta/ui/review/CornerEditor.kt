@@ -50,22 +50,32 @@ private class Preview(val bitmap: Bitmap, val toOriginal: Double)
  */
 @Composable
 fun CornerEditor(originalPath: String, initial: Quad?, onApply: (Quad) -> Unit, onCancel: () -> Unit) {
+    var unreadable by remember { mutableStateOf(false) }
     val preview by produceState<Preview?>(null, originalPath) {
         value = withContext(Dispatchers.Default) {
-            // Loaded through OpenCV (not BitmapFactory) so EXIF rotation matches the pipeline exactly.
-            val mat = loadUpright(File(originalPath))
-            val scale = 1600.0 / maxOf(mat.width(), mat.height())
-            val small = Mat()
-            Imgproc.resize(mat, small, Size(mat.width() * scale, mat.height() * scale))
-            Imgproc.cvtColor(small, small, Imgproc.COLOR_BGR2RGBA)
-            val bmp = Bitmap.createBitmap(small.width(), small.height(), Bitmap.Config.ARGB_8888)
-            Utils.matToBitmap(small, bmp)
-            Preview(bmp, 1 / scale)
+            try {
+                // Loaded through OpenCV (not BitmapFactory) so EXIF rotation matches the pipeline exactly.
+                val mat = loadUpright(File(originalPath))
+                val scale = 1600.0 / maxOf(mat.width(), mat.height())
+                val small = Mat()
+                Imgproc.resize(mat, small, Size(mat.width() * scale, mat.height() * scale))
+                mat.release()
+                Imgproc.cvtColor(small, small, Imgproc.COLOR_BGR2RGBA)
+                val bmp = Bitmap.createBitmap(small.width(), small.height(), Bitmap.Config.ARGB_8888)
+                Utils.matToBitmap(small, bmp)
+                small.release()
+                Preview(bmp, 1 / scale)
+            } catch (e: Exception) {
+                unreadable = true
+                null
+            }
         }
     }
     val p = preview
     if (p == null) {
-        Box(Modifier.fillMaxWidth().padding(32.dp)) { CircularProgressIndicator() }
+        Box(Modifier.fillMaxWidth().padding(32.dp)) {
+            if (unreadable) Text("This image can't be read. Try importing it as a JPEG.") else CircularProgressIndicator()
+        }
         return
     }
 

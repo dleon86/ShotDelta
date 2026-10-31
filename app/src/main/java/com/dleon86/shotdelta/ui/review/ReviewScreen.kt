@@ -88,7 +88,8 @@ fun ReviewScreen(photoId: Long, onDone: () -> Unit) {
     fun reprocess(quad: com.dleon86.shotdelta.vision.Quad) {
         busy = true
         app.appScope.launch {
-            container.processPhoto(photoId, manualQuad = quad, next = container.nextGroups[p.sessionId])
+            // Re-runs this photo and every later one, since they were aligned against it.
+            container.processPhoto.reprocessFrom(photoId, manualQuad = quad)
             busy = false
             reloads++
         }

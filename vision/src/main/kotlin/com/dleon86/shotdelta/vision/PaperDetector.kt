@@ -22,28 +22,41 @@ object PaperDetector {
 
     /** [bgr] is a color image at any resolution. Corners come back in that image's pixels. */
     fun detect(bgr: Mat): Quad? {
-        val scale = WORK_LONG_SIDE / maxOf(bgr.width(), bgr.height())
+        // Shrink big photos for speed; never enlarge small camera frames.
+        val scale = minOf(1.0, WORK_LONG_SIDE / maxOf(bgr.width(), bgr.height()))
         val small = Mat()
-        Imgproc.resize(bgr, small, Size(bgr.width() * scale, bgr.height() * scale), 0.0, 0.0, Imgproc.INTER_AREA)
-        Imgproc.GaussianBlur(small, small, Size(5.0, 5.0), 0.0)
-
-        val mask = bluishMask(small)
-        val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, Size(7.0, 7.0))
-        Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_OPEN, kernel)
-        Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_CLOSE, kernel)
-
+        val hierarchy = Mat()
         val contours = mutableListOf<MatOfPoint>()
-        Imgproc.findContours(mask, contours, Mat(), Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
-        val largest = contours.maxByOrNull { Imgproc.contourArea(it) } ?: return null
-        if (Imgproc.contourArea(largest) < MIN_AREA_FRACTION * small.width() * small.height()) return null
+        var mask: Mat? = null
+        // Called for every live camera frame, so release native buffers right away.
+        try {
+            Imgproc.resize(bgr, small, Size(bgr.width() * scale, bgr.height() * scale), 0.0, 0.0, Imgproc.INTER_AREA)
+            Imgproc.GaussianBlur(small, small, Size(5.0, 5.0), 0.0)
 
-        val hullIdx = MatOfInt()
-        Imgproc.convexHull(largest, hullIdx)
-        val pts = largest.toArray()
-        val hull = hullIdx.toArray().map { Vec2(pts[it].x, pts[it].y) }
-        val quad = Quad.fromOutline(hull)
-        if (quad.areaPx() < MIN_AREA_FRACTION * small.width() * small.height()) return null
-        return quad.scaled(1.0 / scale)
+            mask = bluishMask(small)
+            val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, Size(7.0, 7.0))
+            Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_OPEN, kernel)
+            Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_CLOSE, kernel)
+            kernel.release()
+
+            Imgproc.findContours(mask, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+            val largest = contours.maxByOrNull { Imgproc.contourArea(it) } ?: return null
+            if (Imgproc.contourArea(largest) < MIN_AREA_FRACTION * small.width() * small.height()) return null
+
+            val hullIdx = MatOfInt()
+            Imgproc.convexHull(largest, hullIdx)
+            val pts = largest.toArray()
+            val hull = hullIdx.toArray().map { Vec2(pts[it].x, pts[it].y) }
+            hullIdx.release()
+            val quad = Quad.fromOutline(hull)
+            if (quad.areaPx() < MIN_AREA_FRACTION * small.width() * small.height()) return null
+            return quad.scaled(1.0 / scale)
+        } finally {
+            small.release()
+            hierarchy.release()
+            mask?.release()
+            contours.forEach { it.release() }
+        }
     }
 
     /** 255 where blue exceeds red by a margin (paper and print), 0 elsewhere (wood, shadows). */
@@ -54,6 +67,8 @@ object PaperDetector {
         Core.subtract(channels[0], channels[2], diff) // saturates at 0 where red >= blue
         val mask = Mat()
         Imgproc.threshold(diff, mask, BLUE_MARGIN, 255.0, Imgproc.THRESH_BINARY)
+        channels.forEach { it.release() }
+        diff.release()
         return mask
     }
 }

@@ -21,5 +21,5 @@ fun loadUpright(file: File): Mat {
         ExifInterface.ORIENTATION_ROTATE_270 -> Core.ROTATE_90_COUNTERCLOCKWISE
         else -> return mat
     }
-    return Mat().also { Core.rotate(mat, it, rotate) }
+    return Mat().also { Core.rotate(mat, it, rotate); mat.release() }
 }

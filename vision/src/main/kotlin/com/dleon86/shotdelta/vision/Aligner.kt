@@ -26,7 +26,7 @@ object Aligner {
     /** Returns [moving] warped so that it lines up with [reference]. Both must be the same size. */
     fun align(reference: Mat, moving: Mat): Mat {
         val globallyAligned = alignGlobal(reference, moving)
-        return alignLocal(reference, globallyAligned)
+        return alignLocal(reference, globallyAligned).also { globallyAligned.release() }
     }
 
     private fun gray(bgr: Mat): Mat = Mat().also { Imgproc.cvtColor(bgr, it, Imgproc.COLOR_BGR2GRAY) }
@@ -105,6 +105,8 @@ object Aligner {
         }
         val out = Mat()
         Imgproc.remap(moving, out, mapX, mapY, Imgproc.INTER_LINEAR, Core.BORDER_REPLICATE)
+        // Full-size float buffers (~9 MB each); free them now rather than waiting for the GC.
+        listOf(refGray, movGray, window, dx, dy, mapX, mapY, dxGrid, dyGrid).forEach { it.release() }
         return out
     }
 }

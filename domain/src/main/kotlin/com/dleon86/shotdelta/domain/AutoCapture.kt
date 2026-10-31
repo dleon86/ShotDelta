@@ -25,6 +25,7 @@ class AutoCaptureController(
     private var fired = false
 
     /** [corners] are TL, TR, BR, BL in frame pixels, or null if no sheet was found. */
+    @Synchronized
     fun onFrame(corners: List<Vec2>?, frameW: Int, frameH: Int, nowMs: Long): CaptureState {
         if (fired || corners == null) return notSteady(CaptureState.NoPaper)
 
@@ -55,6 +56,7 @@ class AutoCaptureController(
     }
 
     /** Re-arms the controller after a photo has been handled. */
+    @Synchronized
     fun reset() {
         fired = false
         lastCorners = null
