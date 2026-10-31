@@ -63,6 +63,14 @@ class ShotRepository(private val db: ShotDeltaDatabase) {
     suspend fun getSession(id: Long): Session? = db.sessions().get(id)
     suspend fun updateSession(session: Session) = db.sessions().update(session)
 
+    /** Removes a session and its photos, groups and holes. Files are left to the caller. */
+    suspend fun deleteSession(sessionId: Long) = db.withTransaction {
+        db.holes().deleteForSession(sessionId) // before the groups, which the query looks up
+        db.groups().deleteForSession(sessionId)
+        db.photos().deleteForSession(sessionId)
+        db.sessions().delete(sessionId)
+    }
+
     fun observeSessions(): Flow<List<SessionSummary>> = combine(
         db.sessions().observeAll(), db.guns().observeAll(), db.photos().observeAll(), db.groups().observeAll(),
     ) { sessions, guns, photos, groups ->
