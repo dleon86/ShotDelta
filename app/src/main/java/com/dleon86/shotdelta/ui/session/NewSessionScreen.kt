@@ -30,6 +30,7 @@ import com.dleon86.shotdelta.data.Session
 import com.dleon86.shotdelta.data.Shooter
 import com.dleon86.shotdelta.domain.Targets
 import com.dleon86.shotdelta.domain.UnitSystem
+import com.dleon86.shotdelta.domain.distanceFieldText
 import com.dleon86.shotdelta.domain.parseDistance
 import com.dleon86.shotdelta.process.NextGroupSettings
 import com.dleon86.shotdelta.ui.PickerButton
@@ -52,9 +53,17 @@ fun NewSessionScreen(onBack: () -> Unit, onStarted: (Long) -> Unit) {
     var pellet by remember { mutableStateOf<Ammo?>(null) }
     var shooter by remember { mutableStateOf<Shooter?>(null) }
     var distanceText by remember { mutableStateOf("10") }
+    var distanceEdited by remember { mutableStateOf(false) }
+    val sessions by repo.observeSessions().collectAsStateWithLifecycle(emptyList())
     var fresh by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val target = Targets.BC27_12x18
+
+    // Start from the last session's distance: the range rarely moves.
+    LaunchedEffect(sessions, units) {
+        val last = sessions.firstOrNull()?.session
+        if (!distanceEdited && last != null) distanceText = distanceFieldText(last.distanceM, units)
+    }
 
     LaunchedEffect(guns, ammo, shooters) {
         if (gun == null) gun = guns.firstOrNull()
@@ -73,7 +82,7 @@ fun NewSessionScreen(onBack: () -> Unit, onStarted: (Long) -> Unit) {
             Text("Target: ${target.name}")
             OutlinedTextField(
                 distanceText,
-                { distanceText = it; error = null },
+                { distanceText = it; distanceEdited = true; error = null },
                 label = { Text(if (units == UnitSystem.IMPERIAL) "Distance (yards)" else "Distance (meters)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 isError = error != null,

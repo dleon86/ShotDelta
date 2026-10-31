@@ -31,4 +31,10 @@ class UnitsTest {
         assertEquals(5.0, (Vec2(4.0, 6.0) - Vec2(1.0, 2.0)).length(), 1e-9)
         assertEquals(Vec2(2.0, 4.0), Vec2(1.0, 2.0) * 2.0)
     }
+
+    @Test fun distanceFieldTextRoundsToATenthAndDropsTrailingZero() {
+        assertEquals("19", distanceFieldText(19 * METERS_PER_YARD, UnitSystem.IMPERIAL))
+        assertEquals("17.4", distanceFieldText(17.3736, UnitSystem.METRIC))
+        assertEquals("10", distanceFieldText(10.0, UnitSystem.METRIC))
+    }
 }

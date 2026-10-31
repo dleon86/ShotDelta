@@ -92,4 +92,55 @@ class ShotRepositoryTest {
         assertEquals(1, repo.observeGuns().first().size)
         assertEquals("Me", repo.observeShooters().first().single().name)
     }
+
+    @Test fun redetectionSkipsHolesNearManualOnesAndKeepsTheShotCount() = runTest {
+        val groupId = newGroup() // 5 shots fired
+        repo.addManualHole(groupId, Vec2(50.0, 50.0))
+        repo.addManualHole(groupId, Vec2(60.0, 50.0))
+        // Strongest first, as the detector returns them. (50.5, 50) is the manual hole found again.
+        repo.replaceDetected(groupId, listOf(Vec2(50.5, 50.0), Vec2(100.0, 100.0), Vec2(120.0, 100.0), Vec2(140.0, 100.0), Vec2(160.0, 100.0)))
+        val detected = repo.holesFor(groupId).filter { it.source == HoleSource.DETECTED }.map { Vec2(it.xMm, it.yMm) }
+        // 2 manual + 3 detected = the 5 shots fired; the weakest extra detection is dropped.
+        assertEquals(listOf(Vec2(100.0, 100.0), Vec2(120.0, 100.0), Vec2(140.0, 100.0)), detected)
+    }
+
+    private suspend fun sessionWithPhotos(count: Int): Pair<Long, List<Photo>> {
+        val sessionId = repo.createSession(Session(gunId = 1, targetId = "bc27-12x18", distanceM = 9.144, startedAt = 0))
+        val photos = (0 until count).map { i ->
+            repo.addPhoto(sessionId, "/tmp/$i.jpg").also { p ->
+                if (i > 0) repo.createGroup(
+                    ShotGroup(sessionId = sessionId, photoId = p.id, index = i, shooterId = 0, ammoId = 0, distanceM = 9.144,
+                        aimX = 153.0, aimY = 295.5, windageClicks = 0, elevationClicks = 0, shotsFired = 5),
+                    detected = listOf(Vec2(10.0 * i, 10.0)),
+                )
+            }
+        }
+        return sessionId to photos
+    }
+
+    @Test fun deletingAPhotoRemovesItsGroupAndRenumbersLaterOnes() = runTest {
+        val (sessionId, photos) = sessionWithPhotos(4)
+        val deletedGroup = repo.groupForPhoto(photos[1].id)!!.id
+
+        val replacement = repo.deletePhoto(photos[1].id)
+
+        assertEquals(photos[2].id, replacement)
+        assertEquals(listOf(photos[0].id to 0, photos[2].id to 1, photos[3].id to 2), repo.photosFor(sessionId).map { it.id to it.index })
+        assertEquals(listOf(photos[2].id to 1, photos[3].id to 2), repo.groupsFor(sessionId).map { it.photoId to it.index })
+        assertNull(repo.getGroup(deletedGroup))
+        assertEquals(0, db.holes().allForGroup(deletedGroup).size)
+    }
+
+    @Test fun deletingTheBaselineMakesTheNextPhotoTheBaseline() = runTest {
+        val (sessionId, photos) = sessionWithPhotos(3)
+        repo.deletePhoto(photos[0].id)
+        // The new baseline closes no group: its holes are now background.
+        assertNull(repo.groupForPhoto(photos[1].id))
+        assertEquals(listOf(photos[2].id to 1), repo.groupsFor(sessionId).map { it.photoId to it.index })
+    }
+
+    @Test fun deletingTheLastPhotoHasNothingToReprocess() = runTest {
+        val (_, photos) = sessionWithPhotos(3)
+        assertNull(repo.deletePhoto(photos[2].id))
+    }
 }

@@ -100,6 +100,28 @@ class ShotRepository(private val db: ShotDeltaDatabase) {
     }
 
     suspend fun getPhoto(id: Long): Photo? = db.photos().get(id)
+
+    /**
+     * Removes a photo (a duplicate import, say) and the group it closed, and renumbers the later
+     * photos and groups. If the baseline goes, the next photo becomes the baseline and its group is
+     * dropped, since its holes are now background. Returns the photo that moved into the deleted
+     * one's place: it and everything after it must be processed again. Files are left to the caller.
+     */
+    suspend fun deletePhoto(photoId: Long): Long? = db.withTransaction {
+        val photo = db.photos().get(photoId) ?: return@withTransaction null
+        db.groups().forPhoto(photoId)?.let { deleteGroup(it.id) }
+        db.photos().delete(photoId)
+        db.photos().shiftDownAfter(photo.sessionId, photo.index)
+        db.groups().shiftDownAfter(photo.sessionId, photo.index)
+        val remaining = db.photos().forSession(photo.sessionId)
+        remaining.firstOrNull { it.index == 0 }?.let { baseline -> db.groups().forPhoto(baseline.id)?.let { deleteGroup(it.id) } }
+        remaining.firstOrNull { it.index == photo.index }?.id
+    }
+
+    private suspend fun deleteGroup(groupId: Long) {
+        db.holes().deleteForGroup(groupId)
+        db.groups().delete(groupId)
+    }
     suspend fun photosFor(sessionId: Long): List<Photo> = db.photos().forSession(sessionId)
 
     suspend fun markProcessed(photoId: Long, rectifiedPath: String, quadJson: String) {
@@ -159,6 +181,9 @@ class ShotRepository(private val db: ShotDeltaDatabase) {
 
     suspend fun holesFor(groupId: Long): List<Hole> = db.holes().visibleForGroup(groupId)
 
+    /** Every hole in the group, including deleted ones (tombstones). */
+    suspend fun allHolesFor(groupId: Long): List<Hole> = db.holes().allForGroup(groupId)
+
     suspend fun addManualHole(groupId: Long, p: Vec2): Long =
         db.holes().insert(Hole(groupId = groupId, xMm = p.x, yMm = p.y, source = HoleSource.MANUAL))
 
@@ -179,15 +204,19 @@ class ShotRepository(private val db: ShotDeltaDatabase) {
     }
 
     /**
-     * Swaps in a fresh set of detections (after the user fixes the paper corners, say) without
-     * undoing their edits: manual holes stay, and a detection near a deleted hole stays deleted.
+     * Swaps in a fresh set of detections (after the user fixes the paper corners or the shot count,
+     * say) without undoing their edits: manual holes stay, a detection on top of a manual hole or a
+     * deleted one is dropped, and manual plus detected holes never exceed the shots fired.
+     * [detected] must be strongest first, as the detector returns it, so the weakest are dropped.
      */
     suspend fun replaceDetected(groupId: Long, detected: List<Vec2>) = db.withTransaction {
         db.holes().deleteLiveDetected(groupId)
-        val tombstones = db.holes().allForGroup(groupId).filter { it.deleted }
-        val keep = detected.filter { d ->
-            tombstones.none { (Vec2(it.xMm, it.yMm) - d).length() <= TOMBSTONE_RADIUS_MM }
-        }
+        val edited = db.holes().allForGroup(groupId) // after the delete: manual holes and tombstones
+        val manualCount = edited.count { !it.deleted }
+        val room = (db.groups().get(groupId)?.shotsFired ?: Int.MAX_VALUE) - manualCount
+        val keep = detected
+            .filter { d -> edited.none { (Vec2(it.xMm, it.yMm) - d).length() <= EDITED_RADIUS_MM } }
+            .take(room.coerceAtLeast(0))
         db.holes().insertAll(keep.map { Hole(groupId = groupId, xMm = it.x, yMm = it.y, source = HoleSource.DETECTED) })
     }
 
@@ -200,6 +229,7 @@ class ShotRepository(private val db: ShotDeltaDatabase) {
         db.zeros().forGunAndAmmo(gunId, ammoId).firstOrNull { abs(it.distanceM - distanceM) <= 0.5 }
 
     private companion object {
-        const val TOMBSTONE_RADIUS_MM = 3.0
+        /** A detection this close to a hole the user placed or deleted is that same hole. */
+        const val EDITED_RADIUS_MM = 4.0
     }
 }
