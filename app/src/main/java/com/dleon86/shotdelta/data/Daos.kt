@@ -21,6 +21,7 @@ interface GunDao {
 @Dao
 interface AmmoDao {
     @Query("SELECT * FROM Ammo ORDER BY name") fun observeAll(): Flow<List<Ammo>>
+    @Query("SELECT id FROM Ammo ORDER BY id LIMIT 1") suspend fun firstId(): Long?
     @Insert suspend fun insert(ammo: Ammo): Long
     @Update suspend fun update(ammo: Ammo)
 }
@@ -29,6 +30,7 @@ interface AmmoDao {
 interface ShooterDao {
     @Query("SELECT * FROM Shooter ORDER BY id") fun observeAll(): Flow<List<Shooter>>
     @Query("SELECT COUNT(*) FROM Shooter") suspend fun count(): Int
+    @Query("SELECT id FROM Shooter ORDER BY id LIMIT 1") suspend fun firstId(): Long?
     @Insert suspend fun insert(shooter: Shooter): Long
     @Update suspend fun update(shooter: Shooter)
 }
@@ -58,6 +60,8 @@ interface PhotoDao {
 interface GroupDao {
     @Query("SELECT * FROM ShotGroup WHERE sessionId = :sessionId ORDER BY `index`")
     fun observeForSession(sessionId: Long): Flow<List<ShotGroup>>
+    @Query("SELECT * FROM ShotGroup WHERE sessionId = :sessionId ORDER BY `index`")
+    suspend fun forSession(sessionId: Long): List<ShotGroup>
     @Query("SELECT * FROM ShotGroup WHERE photoId = :photoId") suspend fun forPhoto(photoId: Long): ShotGroup?
     @Query("SELECT * FROM ShotGroup WHERE id = :id") suspend fun get(id: Long): ShotGroup?
     @Query("SELECT * FROM ShotGroup") fun observeAll(): Flow<List<ShotGroup>>

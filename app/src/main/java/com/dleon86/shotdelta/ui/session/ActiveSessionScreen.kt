@@ -1,0 +1,311 @@
+package com.dleon86.shotdelta.ui.session
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dleon86.shotdelta.data.GroupWithHoles
+import com.dleon86.shotdelta.data.SightZero
+import com.dleon86.shotdelta.domain.GroupStats
+import com.dleon86.shotdelta.domain.ScopeKnob
+import com.dleon86.shotdelta.domain.Targets
+import com.dleon86.shotdelta.domain.UnitSystem
+import com.dleon86.shotdelta.domain.Vec2
+import com.dleon86.shotdelta.domain.computeGroupStats
+import com.dleon86.shotdelta.domain.formatDistance
+import com.dleon86.shotdelta.domain.formatLength
+import com.dleon86.shotdelta.process.NextGroupSettings
+import com.dleon86.shotdelta.process.ProcessResult
+import com.dleon86.shotdelta.ui.PickerButton
+import com.dleon86.shotdelta.ui.ScreenScaffold
+import com.dleon86.shotdelta.ui.Stepper
+import com.dleon86.shotdelta.ui.appContainer
+import com.dleon86.shotdelta.ui.shotDeltaApp
+import com.dleon86.shotdelta.ui.theme.groupColor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
+import kotlin.math.abs
+
+/** Stats for a group, leaving out holes the shooter marked as their own mistake. */
+fun GroupWithHoles.stats(): GroupStats? = computeGroupStats(
+    holes.filter { !it.flyer }.map { Vec2(it.xMm, it.yMm) },
+    Vec2(group.aimX, group.aimY),
+    group.distanceM,
+)
+
+fun describeOffset(s: GroupStats, units: UnitSystem): String {
+    val lr = if (s.rightMm >= 0) "right" else "left"
+    val ud = if (s.upMm >= 0) "high" else "low"
+    return "${formatLength(abs(s.rightMm), units)} $lr, ${formatLength(abs(s.upMm), units)} $ud"
+}
+
+fun describeSpread(s: GroupStats, units: UnitSystem): String =
+    "spread ${formatLength(s.extremeSpreadMm, units)} (" +
+        String.format(Locale.US, "%.1f MOA / %.2f mil", s.spreadMoa, s.spreadMil) + ")"
+
+@Composable
+fun ActiveSessionScreen(
+    sessionId: Long,
+    onBack: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onReview: (photoId: Long) -> Unit,
+) {
+    val container = appContainer()
+    val app = shotDeltaApp()
+    val repo = container.repository
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val detail by repo.observeSession(sessionId).collectAsStateWithLifecycle(null)
+    val units by container.settings.unitSystem.collectAsStateWithLifecycle(UnitSystem.IMPERIAL)
+    val ammoList by repo.observeAmmo().collectAsStateWithLifecycle(emptyList())
+    val shooters by repo.observeShooters().collectAsStateWithLifecycle(emptyList())
+
+    var showOverlay by remember { mutableStateOf(true) }
+    var settingAim by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var zeroVersion by remember { mutableIntStateOf(0) }
+    var next by remember { mutableStateOf(container.nextGroups[sessionId]) }
+
+    // Finish any photo that was saved but not processed (e.g. the app closed mid-way).
+    LaunchedEffect(sessionId) {
+        busy = true
+        container.processPhoto.processPending(sessionId)
+        busy = false
+    }
+
+    val d = detail ?: return
+    val target = Targets.byId(d.session.targetId)
+    val gun = d.gun
+
+    // Default the next-group settings from the last group, or the session, once data has loaded.
+    LaunchedEffect(d.session.id, ammoList, shooters) {
+        if (next == null && (ammoList.isNotEmpty() || shooters.isNotEmpty())) {
+            val last = d.groups.lastOrNull()?.group
+            next = NextGroupSettings(
+                shooterId = last?.shooterId ?: shooters.firstOrNull()?.id ?: 0,
+                ammoId = last?.ammoId ?: ammoList.firstOrNull()?.id ?: 0,
+                distanceM = last?.distanceM ?: d.session.distanceM,
+                aim = last?.let { Vec2(it.aimX, it.aimY) } ?: target.aimPoint,
+                shotsFired = last?.shotsFired ?: 5,
+            )
+        }
+    }
+    fun updateNext(n: NextGroupSettings) {
+        next = n
+        container.nextGroups[sessionId] = n
+    }
+
+    val zero by produceState<SightZero?>(null, gun?.id, next?.ammoId, next?.distanceM, zeroVersion) {
+        val g = gun; val n = next
+        value = if (g == null || n == null) null else repo.zeroFor(g.id, n.ammoId, n.distanceM)
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        app.appScope.launch {
+            val file = container.photoStore.newOriginalFile(sessionId)
+            withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+            }
+            val photo = repo.addPhoto(sessionId, file.absolutePath)
+            val result = container.processPhoto(photo.id, next = next)
+            withContext(Dispatchers.Main) {
+                busy = false
+                if (result !is ProcessResult.Baseline) onReview(photo.id)
+            }
+        }
+    }
+
+    val latest = d.photos.filter { it.rectifiedPath != null }.maxByOrNull { it.index }
+    val hasBaseline = latest != null
+
+    ScreenScaffold(
+        title = "Session",
+        onBack = onBack,
+        actions = {
+            IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
+            DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Import photo") },
+                    onClick = {
+                        menuOpen = false
+                        importLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                )
+            }
+        },
+    ) { padding ->
+        Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+
+            if (latest == null) {
+                Box(Modifier.fillMaxWidth().height(200.dp).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                    Text("Take the baseline photo to start")
+                }
+            } else {
+                TargetImage(
+                    imagePath = latest.rectifiedPath,
+                    target = target,
+                    onTapMm = if (settingAim) { p ->
+                        next?.let { updateNext(it.copy(aim = p)) }
+                        settingAim = false
+                    } else null,
+                ) { map ->
+                    d.groups.forEach { g ->
+                        val color = groupColor(g.group.index)
+                        val pts = g.holes.map { Vec2(it.xMm, it.yMm) }
+                        drawGroupBox(map, pts, color)
+                        g.holes.forEach { h ->
+                            drawCircle(color, radius = map.mm(3.5), center = map.toScreen(Vec2(h.xMm, h.yMm)), style = Stroke(3f))
+                        }
+                        if (showOverlay) g.stats()?.let { s ->
+                            val c = map.toScreen(s.center)
+                            drawLine(color, c.copy(x = c.x - map.mm(4.0)), c.copy(x = c.x + map.mm(4.0)), strokeWidth = 5f)
+                            drawLine(color, c.copy(y = c.y - map.mm(4.0)), c.copy(y = c.y + map.mm(4.0)), strokeWidth = 5f)
+                        }
+                    }
+                    if (showOverlay || settingAim) next?.let { drawAim(map, it.aim, if (settingAim) Color.Yellow else Color.Red) }
+                }
+            }
+
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Analysis overlay", Modifier.weight(1f))
+                    Switch(showOverlay, { showOverlay = it })
+                }
+
+                d.groups.forEach { g -> GroupCard(g, units, ammoList.associate { it.id to it.name }, shooters.associate { it.id to it.name },
+                    gun?.clicksPerTurn ?: 10, onEdit = { onReview(g.group.photoId) },
+                    onNotes = { notes -> scope.launch { repo.updateGroup(g.group.copy(notes = notes)) } }) }
+
+                HorizontalDivider()
+                Text(if (hasBaseline) "Next group" else "Baseline", style = MaterialTheme.typography.titleLarge)
+                next?.let { n ->
+                    if (hasBaseline) {
+                        PickerButton("Ammo", ammoList, ammoList.find { it.id == n.ammoId }, { it.name }, { updateNext(n.copy(ammoId = it.id)) })
+                        PickerButton("Shooter", shooters, shooters.find { it.id == n.shooterId }, { it.name }, { updateNext(n.copy(shooterId = it.id)) })
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Shots", Modifier.weight(1f))
+                            Stepper(n.shotsFired.toString(), { updateNext(n.copy(shotsFired = maxOf(1, n.shotsFired - 1))) },
+                                { updateNext(n.copy(shotsFired = n.shotsFired + 1)) })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Distance ${formatDistance(n.distanceM, units)}", Modifier.weight(1f))
+                            FilterChip(selected = settingAim, onClick = { settingAim = !settingAim },
+                                label = { Text(if (settingAim) "Tap the target" else "Set aim") })
+                            TextButton(onClick = { updateNext(n.copy(aim = target.aimPoint)) }) { Text("Center") }
+                        }
+                    }
+                }
+
+                if (gun != null) SightPanel(
+                    gun = gun,
+                    zero = zero,
+                    onClicksChanged = { w, e -> scope.launch { repo.updateGunClicks(gun.id, w, e) } },
+                    onMarkZero = { w, e ->
+                        scope.launch {
+                            repo.updateGunClicks(gun.id, w, e)
+                            val n = next
+                            repo.saveZero(SightZero(gunId = gun.id, ammoId = n?.ammoId ?: 0, distanceM = n?.distanceM ?: d.session.distanceM,
+                                windageClicks = w, elevationClicks = e, createdAt = System.currentTimeMillis()))
+                            zeroVersion++
+                        }
+                    },
+                )
+
+                var notes by remember(d.session.id) { mutableStateOf(d.session.notes) }
+                OutlinedTextField(notes, { notes = it; scope.launch { repo.updateSession(d.session.copy(notes = it)) } },
+                    label = { Text("Session notes") }, modifier = Modifier.fillMaxWidth())
+
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = onTakePhoto, enabled = !busy, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+                    Icon(Icons.Default.CameraAlt, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text(if (hasBaseline) "Take photo" else "Take baseline photo")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupCard(
+    g: GroupWithHoles,
+    units: UnitSystem,
+    ammoNames: Map<Long, String>,
+    shooterNames: Map<Long, String>,
+    clicksPerTurn: Int,
+    onEdit: () -> Unit,
+    onNotes: (String) -> Unit,
+) {
+    val s = g.stats()
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(14.dp).background(groupColor(g.group.index)))
+                Text("  Group ${g.group.index}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = onEdit) { Text("Edit holes") }
+            }
+            Text("${shooterNames[g.group.shooterId] ?: "?"} · ${ammoNames[g.group.ammoId] ?: "?"} · " +
+                "${g.holes.size} of ${g.group.shotsFired} holes", style = MaterialTheme.typography.bodySmall)
+            Text("Dials W ${ScopeKnob.dialReading(g.group.windageClicks, clicksPerTurn)} / E ${ScopeKnob.dialReading(g.group.elevationClicks, clicksPerTurn)}",
+                style = MaterialTheme.typography.bodySmall)
+            if (s != null) {
+                Text(describeOffset(s, units))
+                Text(describeSpread(s, units), style = MaterialTheme.typography.bodySmall)
+            }
+            var notes by remember(g.group.id) { mutableStateOf(g.group.notes) }
+            OutlinedTextField(notes, { notes = it; onNotes(it) }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
