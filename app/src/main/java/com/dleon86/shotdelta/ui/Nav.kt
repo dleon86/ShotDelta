@@ -7,6 +7,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.dleon86.shotdelta.ui.home.HomeScreen
+import com.dleon86.shotdelta.ui.session.ActiveSessionScreen
+import com.dleon86.shotdelta.ui.session.NewSessionScreen
 import com.dleon86.shotdelta.ui.settings.SettingsScreen
 import com.dleon86.shotdelta.ui.setup.AmmoScreen
 import com.dleon86.shotdelta.ui.setup.GunEditScreen
@@ -33,6 +35,21 @@ fun ShotDeltaNav() {
         composable("guns") { GunsScreen(onBack = back, onEdit = { nav.navigate("gun/$it") }) }
         composable("gun/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
             GunEditScreen(gunId = it.arguments!!.getLong("id"), onDone = back)
+        }
+        composable("newSession") {
+            NewSessionScreen(onBack = back, onStarted = { id ->
+                nav.navigate("session/$id") { popUpTo("home") }
+                nav.navigate("capture/$id")
+            })
+        }
+        composable("session/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+            val id = it.arguments!!.getLong("id")
+            ActiveSessionScreen(
+                sessionId = id,
+                onBack = back,
+                onTakePhoto = { nav.navigate("capture/$id") },
+                onReview = { photoId -> nav.navigate("review/$photoId") },
+            )
         }
         composable("ammo") { AmmoScreen(onBack = back) }
         composable("shooters") { ShootersScreen(onBack = back) }

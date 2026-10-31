@@ -125,6 +125,9 @@ class ShotRepository(private val db: ShotDeltaDatabase) {
     }
 
     suspend fun getGroup(id: Long): ShotGroup? = db.groups().get(id)
+    suspend fun groupsFor(sessionId: Long): List<ShotGroup> = db.groups().forSession(sessionId)
+    suspend fun firstShooterId(): Long? = db.shooters().firstId()
+    suspend fun firstAmmoId(): Long? = db.ammo().firstId()
     suspend fun groupForPhoto(photoId: Long): ShotGroup? = db.groups().forPhoto(photoId)
     suspend fun updateGroup(group: ShotGroup) = db.groups().update(group)
 
