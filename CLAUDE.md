@@ -1,0 +1,35 @@
+# ShotDelta
+
+Native Android app (Kotlin) for logging air-gun target practice and calibrating a scope. Photograph the target, shoot a few rounds, photograph again. The app lines the photos up, finds the new holes, and records each batch as a group, together with its gun, ammo, distance, shooter, aim point, and scope click settings.
+
+**Design spec (source of truth):** `docs/superpowers/specs/2026-10-31-shotdelta-design.md`. Read it before making product decisions. If a change contradicts it, update the spec in the same change.
+
+## Owner and how they work
+
+- New to shooting. Shoots a Benjamin Trail NP Mark II in the backyard. Phone: Pixel 10 Pro XL.
+- Wants to learn native Android by **reading the finished code**, not by writing it. Build features end to end. Don't leave TODOs for the owner to fill in. Keep the code idiomatic and easy to follow. Add short comments where Android, CameraX, or OpenCV behavior isn't obvious.
+- Wants working software fast: something to try at the backstop, then iterate.
+- Develops on Windows 11 (PowerShell plus Git Bash). Installs to the phone from Android Studio over USB or Wi-Fi debugging.
+
+## Stack
+
+- Kotlin, Jetpack Compose (Material 3), CameraX, OpenCV for Android, Room.
+- Everything stays on the device: no backend, no accounts.
+- Imperial and metric units: store one internal unit and convert only for display.
+
+## Domain rules that are easy to get wrong
+
+- **Scope knobs** are numbered 0–9, one click per number, and wrap around for several full turns (windage ≈ 7 turns, elevation ≈ 4–5). Track a running click count per knob. Anchor it to the dial reading the user enters at setup and at each zero. Never store only the visible dial number.
+- **Shooter, ammo, distance, aim point, and sight settings belong to each group**, not to the session. They can change mid-session.
+- **The first photo of a session is the baseline.** Holes already on a used sheet are background, not a group.
+- **Manual hole edits always win** over automatic detection, including when detection is re-run.
+- **Keep gun and ammo types general.** Firearms and non-scope sights are planned. Don't bake "pellet" into names or fields that would also apply to bullets.
+
+## Test data
+
+`shots/001/` holds 6 real photos of one BC-27 target (12"×18") from one session: a fresh baseline, then 5 shots between each later photo. Use these for image pipeline tests, run off-device where practical. The paper curls and shifts between photos, and the holes are low-contrast on dark blue. Those are the real conditions the pipeline must handle.
+
+## Repo
+
+- Private GitHub repo that may go public later. Never commit secrets, keystores, `local.properties`, or personal data beyond the sample target photos.
+- `.superpowers/` (brainstorm scratch files) is git-ignored.

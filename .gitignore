@@ -1,0 +1,11 @@
+.superpowers/
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+*.keystore
+*.jks
+.kotlin/
+captures/
+shots/*.zip
