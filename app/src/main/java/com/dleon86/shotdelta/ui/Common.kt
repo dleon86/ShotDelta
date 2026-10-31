@@ -73,10 +73,13 @@ fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Mo
     }
 }
 
-/** Decodes an image file off the main thread, downsampled so its long side is at most [maxSide]. */
+/**
+ * Decodes an image file off the main thread, downsampled so its long side is at most [maxSide].
+ * Change [version] to force a reload when the file is rewritten under the same name.
+ */
 @Composable
-fun rememberBitmap(path: String?, maxSide: Int = 2048): State<Bitmap?> =
-    produceState<Bitmap?>(null, path, maxSide) {
+fun rememberBitmap(path: String?, maxSide: Int = 2048, version: Any? = null): State<Bitmap?> =
+    produceState<Bitmap?>(null, path, maxSide, version) {
         value = if (path == null) null else withContext(Dispatchers.IO) { decodeSampled(path, maxSide) }
     }
 
