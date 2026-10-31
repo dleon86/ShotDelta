@@ -1,0 +1,10 @@
+{
+  "note": "New-hole centers in mm (target coordinates, photo 0's aligned frame), hand-marked from aligned consecutive photos. Pair 4->5 shows only 4 distinct new holes; the 5th pellet likely went through the torn cluster left of the X.",
+  "pairs": [
+    {"from": 0, "to": 1, "holes": [[110.0, 283.3], [131.7, 308.5], [140.0, 299.5], [176.7, 332.7], [135.0, 351.7]]},
+    {"from": 1, "to": 2, "holes": [[170.7, 283.3], [126.7, 350.0], [187.3, 353.3], [130.7, 376.7], [107.7, 441.7]]},
+    {"from": 2, "to": 3, "holes": [[124.0, 330.0], [192.7, 337.3], [115.7, 360.7], [145.7, 405.7], [76.7, 321.7]]},
+    {"from": 3, "to": 4, "holes": [[145.0, 235.7], [135.7, 301.7], [164.3, 341.7], [86.7, 361.7], [192.3, 388.3]]},
+    {"from": 4, "to": 5, "holes": [[122.3, 207.7], [76.0, 281.7], [78.3, 315.5], [149.0, 325.0]]}
+  ]
+}
