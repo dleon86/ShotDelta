@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -46,6 +47,7 @@ fun GunEditScreen(gunId: Long, onDone: () -> Unit) {
     var clickValue by remember { mutableStateOf("") }
     var windageDial by remember { mutableStateOf(0) }
     var elevationDial by remember { mutableStateOf(0) }
+    var numbersUpClockwise by remember { mutableStateOf(false) }
 
     LaunchedEffect(gunId) {
         val g = if (gunId == 0L) null else repo.getGun(gunId)
@@ -57,6 +59,7 @@ fun GunEditScreen(gunId: Long, onDone: () -> Unit) {
             clickValue = g.clickValueMoa?.toString() ?: ""
             windageDial = ScopeKnob.dialReading(g.windageClicks, g.clicksPerTurn)
             elevationDial = ScopeKnob.dialReading(g.elevationClicks, g.clicksPerTurn)
+            numbersUpClockwise = g.dialNumbersUpClockwise
         }
     }
 
@@ -83,6 +86,11 @@ fun GunEditScreen(gunId: Long, onDone: () -> Unit) {
             )
             DialRow("Windage", windageDial) { windageDial = it }
             DialRow("Elevation", elevationDial) { elevationDial = it }
+            Text("The numbers go up when the knob turns", style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = numbersUpClockwise, onClick = { numbersUpClockwise = true }, label = { Text("Clockwise") })
+                FilterChip(selected = !numbersUpClockwise, onClick = { numbersUpClockwise = false }, label = { Text("Counter-clockwise") })
+            }
 
             Button(
                 onClick = {
@@ -104,6 +112,7 @@ fun GunEditScreen(gunId: Long, onDone: () -> Unit) {
                                 elevationClicks = e,
                                 windageHome = if (dialsChanged) w else base.windageHome,
                                 elevationHome = if (dialsChanged) e else base.elevationHome,
+                                dialNumbersUpClockwise = numbersUpClockwise,
                             ),
                         )
                         onDone()

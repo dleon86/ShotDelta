@@ -39,6 +39,9 @@ android {
             it.maxHeapSize = "3g"
         }
     }
+    // MigrationTest reads the exported Room schemas as assets. Robolectric only sees the app's own
+    // assets, so the debug build carries them (a few KB of JSON; release builds don't).
+    sourceSets.getByName("debug").assets.directories.add("$projectDir/schemas")
 }
 
 room {
@@ -77,6 +80,7 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.room.testing)
     // Desktop OpenCV natives so pipeline tests can run under Robolectric on the PC.
     testImplementation(libs.opencv.jvm)
 }

@@ -20,20 +20,18 @@ data class HoleCandidate(val centerMm: Vec2, val score: Double)
  * work: old holes are in both images and cancel out.
  */
 object HoleDetector {
-    private const val DIFF_THRESHOLD = 25.0
+    private const val SIGNAL_THRESHOLD = 10.0
+    /** How much darkening counts next to the color shift. Tuned on shots/001 and shots/002. */
+    private const val DARKENING_WEIGHT = 0.5
+    private const val BACKGROUND_SIGMA_MM = 15.0
     private const val EDGE_MARGIN_MM = 8.0
 
     fun detectNew(previous: Mat, current: Mat, expected: Int, caliberMm: Double): List<HoleCandidate> {
-        val diff = colorDifference(previous, current)
-        // Photos taken minutes or hours apart differ in overall light. Subtracting a heavily blurred
-        // copy removes that broad change and leaves small, sharp changes like new holes.
-        val background = Mat()
-        Imgproc.GaussianBlur(diff, background, Size(0.0, 0.0), 15.0 * PX_PER_MM)
-        Core.subtract(diff, background, diff)
+        val diff = holeSignal(previous, current)
         Imgproc.GaussianBlur(diff, diff, Size(5.0, 5.0), 0.0)
 
         val mask = Mat()
-        Imgproc.threshold(diff, mask, DIFF_THRESHOLD, 255.0, Imgproc.THRESH_BINARY)
+        Imgproc.threshold(diff, mask, SIGNAL_THRESHOLD, 255.0, Imgproc.THRESH_BINARY)
         mask.convertTo(mask, CvType.CV_8U)
         // An opening about half a pellet wide erases thin slivers left by tiny misalignments
         // along printed ring lines and letters, while a real hole survives.
@@ -71,22 +69,41 @@ object HoleDetector {
         return candidates.sortedByDescending { it.score }.take(expected)
     }
 
-    /** Per-pixel color distance in Lab space, which tracks perceived difference better than RGB. */
-    private fun colorDifference(a: Mat, b: Mat): Mat {
-        val la = Mat(); val lb = Mat()
-        Imgproc.cvtColor(a, la, Imgproc.COLOR_BGR2Lab)
-        Imgproc.cvtColor(b, lb, Imgproc.COLOR_BGR2Lab)
-        la.convertTo(la, CvType.CV_32F)
-        lb.convertTo(lb, CvType.CV_32F)
-        val d = Mat()
-        Core.subtract(la, lb, d)
-        Core.multiply(d, d, d)
+    /**
+     * How much each pixel looks like it became a hole. A hole shows the backstop through the paper,
+     * so the spot gets darker (Lab L falls) and the blue paper turns brown (Lab b moves from blue
+     * toward yellow). Only those directions count: a spot getting lighter or bluer isn't a new hole.
+     * The color shift carries most of the weight because it barely changes with daylight, while
+     * brightness does.
+     */
+    private fun holeSignal(previous: Mat, current: Mat): Mat {
+        val before = labChannels(previous)
+        val after = labChannels(current)
+        val darkening = Mat().also { Core.subtract(before[0], after[0], it) }
+        val browning = Mat().also { Core.subtract(after[2], before[2], it) }
+        val signal = Mat.zeros(previous.size(), CvType.CV_32F)
+        for ((change, weight) in listOf(darkening to DARKENING_WEIGHT, browning to 1.0)) {
+            // Photos taken minutes apart differ in overall light. Subtracting a heavily blurred copy
+            // removes that broad change and leaves small, sharp changes like new holes.
+            val background = Mat()
+            Imgproc.GaussianBlur(change, background, Size(0.0, 0.0), BACKGROUND_SIGMA_MM * PX_PER_MM)
+            Core.subtract(change, background, change)
+            Imgproc.threshold(change, change, 0.0, 0.0, Imgproc.THRESH_TOZERO)
+            Core.scaleAdd(change, weight, signal, signal)
+            background.release(); change.release()
+        }
+        (before + after).forEach { it.release() }
+        return signal
+    }
+
+    /** The image's L, a and b channels as floats. */
+    private fun labChannels(bgr: Mat): List<Mat> {
+        val lab = Mat()
+        Imgproc.cvtColor(bgr, lab, Imgproc.COLOR_BGR2Lab)
+        lab.convertTo(lab, CvType.CV_32F)
         val channels = mutableListOf<Mat>()
-        Core.split(d, channels)
-        val sum = Mat()
-        Core.add(channels[0], channels[1], sum)
-        Core.add(sum, channels[2], sum)
-        Core.sqrt(sum, sum)
-        return sum
+        Core.split(lab, channels)
+        lab.release()
+        return channels
     }
 }

@@ -37,6 +37,7 @@ fun SightPanel(
     var fixing by remember { mutableStateOf<String?>(null) } // "W" or "E"
     var confirmingZero by remember { mutableStateOf(false) }
     val perTurn = gun.clicksPerTurn
+    val upCw = gun.dialNumbersUpClockwise
     val refW = zero?.windageClicks ?: gun.windageHome
     val refE = zero?.elevationClicks ?: gun.elevationHome
 
@@ -45,20 +46,21 @@ fun SightPanel(
         KnobRow(
             label = "Windage",
             dial = ScopeKnob.dialReading(gun.windageClicks, perTurn),
-            onCcw = { onClicksChanged(applyTurn(gun.windageClicks, Turn.CCW, 1), gun.elevationClicks) },
-            onCw = { onClicksChanged(applyTurn(gun.windageClicks, Turn.CW, 1), gun.elevationClicks) },
+            onCcw = { onClicksChanged(applyTurn(gun.windageClicks, Turn.CCW, 1, upCw), gun.elevationClicks) },
+            onCw = { onClicksChanged(applyTurn(gun.windageClicks, Turn.CW, 1, upCw), gun.elevationClicks) },
             onMismatch = { fixing = "W" },
         )
         KnobRow(
             label = "Elevation",
             dial = ScopeKnob.dialReading(gun.elevationClicks, perTurn),
-            onCcw = { onClicksChanged(gun.windageClicks, applyTurn(gun.elevationClicks, Turn.CCW, 1)) },
-            onCw = { onClicksChanged(gun.windageClicks, applyTurn(gun.elevationClicks, Turn.CW, 1)) },
+            onCcw = { onClicksChanged(gun.windageClicks, applyTurn(gun.elevationClicks, Turn.CCW, 1, upCw)) },
+            onCw = { onClicksChanged(gun.windageClicks, applyTurn(gun.elevationClicks, Turn.CW, 1, upCw)) },
             onMismatch = { fixing = "E" },
         )
         Text(
             "${if (zero != null) "From zero" else "From start"}: windage ${signed(ScopeKnob.relative(gun.windageClicks, refW))}, " +
-                "elevation ${signed(ScopeKnob.relative(gun.elevationClicks, refE))} clicks (+ is clockwise)",
+                "elevation ${signed(ScopeKnob.relative(gun.elevationClicks, refE))} clicks " +
+                "(+ is toward higher numbers, ${if (upCw) "clockwise" else "counter-clockwise"})",
             style = MaterialTheme.typography.bodySmall,
         )
         OutlinedButton(onClick = { confirmingZero = true }) { Text("Mark as zero") }
