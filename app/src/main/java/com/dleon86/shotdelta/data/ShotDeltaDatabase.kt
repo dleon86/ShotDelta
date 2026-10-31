@@ -1,14 +1,17 @@
 package com.dleon86.shotdelta.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
     entities = [Gun::class, Ammo::class, Shooter::class, Session::class, Photo::class, ShotGroup::class, Hole::class, SightZero::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    // Room writes these migrations itself by comparing the exported schemas in app/schemas.
+    autoMigrations = [AutoMigration(from = 1, to = 2)], // 2: Gun.dialNumbersUpClockwise
 )
 abstract class ShotDeltaDatabase : RoomDatabase() {
     abstract fun guns(): GunDao

@@ -80,7 +80,10 @@ import com.dleon86.shotdelta.ui.shotDeltaApp
 import com.dleon86.shotdelta.ui.theme.groupColor
 import kotlinx.coroutines.launch
 
+/** Pick areas are measured on screen so they stay finger-sized at any zoom, but never under 6 mm of paper. */
 private const val PICK_RADIUS_MM = 6.0
+private val TAP_PICK_RADIUS = 12.dp // small, so a tap next to a hole can still add one
+private val DRAG_PICK_RADIUS = 24.dp // generous: long-press is only for moving holes
 private const val MAX_ZOOM = 8f
 
 /**
@@ -280,8 +283,8 @@ private fun HoleEditorImage(
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
 
-    fun nearest(p: Vec2): Hole? = myHoles.minByOrNull { (Vec2(it.xMm, it.yMm) - p).length() }
-        ?.takeIf { (Vec2(it.xMm, it.yMm) - p).length() <= PICK_RADIUS_MM }
+    fun nearest(p: Vec2, radiusMm: Double): Hole? = myHoles.minByOrNull { (Vec2(it.xMm, it.yMm) - p).length() }
+        ?.takeIf { (Vec2(it.xMm, it.yMm) - p).length() <= radiusMm }
 
     Box(
         Modifier.fillMaxWidth().aspectRatio((target.widthMm / target.heightMm).toFloat()).clipToBounds()
@@ -325,7 +328,7 @@ private fun HoleEditorImage(
                         val map = TargetMapper(size.width / target.widthMm.toFloat())
                         detectTapGestures { o ->
                             val p = map.toMm(o)
-                            val hit = nearest(p)
+                            val hit = nearest(p, maxOf(PICK_RADIUS_MM, TAP_PICK_RADIUS.toPx() / zoom / map.scale.toDouble()))
                             when {
                                 aimMode -> onAim(p)
                                 hit != null -> onSelect(if (hit.id == selected) null else hit.id)
@@ -337,7 +340,9 @@ private fun HoleEditorImage(
                     .pointerInput(myHoles) {
                         val map = TargetMapper(size.width / target.widthMm.toFloat())
                         detectDragGesturesAfterLongPress(
-                            onDragStart = { o -> nearest(map.toMm(o))?.let { drag = it.id to Vec2(it.xMm, it.yMm); finger = o; onSelect(it.id) } },
+                            onDragStart = { o ->
+                                val radius = maxOf(PICK_RADIUS_MM, DRAG_PICK_RADIUS.toPx() / zoom / map.scale.toDouble())
+                                nearest(map.toMm(o), radius)?.let { drag = it.id to Vec2(it.xMm, it.yMm); finger = o; onSelect(it.id) } },
                             onDrag = { change, delta ->
                                 change.consume()
                                 drag = drag?.let { (id, pos) -> id to pos + map.toMm(delta) }

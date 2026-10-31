@@ -11,9 +11,9 @@ class HoleDetectorTest {
     data class RefPair(val from: Int, val to: Int, val holes: List<Vec2>)
     data class Match(val matched: Int, val falsePositives: Int, val reference: Int)
 
-    /** Minimal parser for the reference file's fixed shape (avoids a JSON dependency). */
-    private fun reference(): List<RefPair> {
-        val text = javaClass.getResource("/shots001_reference.json")!!.readText()
+    /** Minimal parser for the reference files' fixed shape (avoids a JSON dependency). */
+    private fun reference(name: String = "shots001_reference.json"): List<RefPair> {
+        val text = javaClass.getResource("/$name")!!.readText()
         val pairRe = Regex("""\{"from":\s*(\d+),\s*"to":\s*(\d+),\s*"holes":\s*\[(.*?)]}""")
         val ptRe = Regex("""\[([\d.]+),\s*([\d.]+)]""")
         return pairRe.findAll(text).map { m ->
@@ -50,10 +50,31 @@ class HoleDetectorTest {
             matchWithin(found.map { it.centerMm }, p.holes, toleranceMm = 2.54)
         }
         println("Hole detection per pair: $results")
-        // Measured baseline (2026-10-31): 18 of 24 reference holes within 0.1", at most 2 false
-        // detections per pair. Misses are faint tears on dark blue; false hits are old holes whose
-        // torn edges grew. The review screen covers both. Raise these as detection improves.
-        assertTrue("$results", results.sumOf { it.matched } >= 18)
+        // Measured baseline: 18 of 24 with the first detector (Lab distance); 21 of 24 since it looks
+        // for darkening plus blue turning brown (2026-10-31). At most 2 false detections per pair.
+        // Raise these as detection improves; never lower them silently.
+        assertTrue("$results", results.sumOf { it.matched } >= 21)
+        assertTrue("$results", results.all { it.falsePositives <= 2 })
+    }
+
+    /**
+     * Session 002 (19 yd, 6 groups of 5), shot after the first build. Its images are the app's own
+     * aligned photos, so this measures the detector alone, against the owner's hand-checked holes.
+     */
+    @Test fun findsNewHolesInSession002() {
+        val dir = java.io.File(System.getProperty("shots002Dir")!!)
+        val images = (0..6).map { org.opencv.imgcodecs.Imgcodecs.imread(java.io.File(dir, "aligned_$it.jpg").absolutePath) }
+        val results = reference("shots002_reference.json").map { p ->
+            val found = HoleDetector.detectNew(images[p.from], images[p.to], expected = 5, caliberMm = 4.5)
+            val dbg = images[p.to].clone()
+            p.holes.forEach { Imgproc.circle(dbg, Rectifier.mmToPx(it).toPoint(), 14, Scalar(0.0, 255.0, 0.0), 2) }
+            found.forEach { Imgproc.circle(dbg, Rectifier.mmToPx(it.centerMm).toPoint(), 20, Scalar(0.0, 255.0, 255.0), 2) }
+            TestImages.writeDebug("s002_holes_${p.from}_${p.to}.jpg", dbg)
+            matchWithin(found.map { it.centerMm }, p.holes, toleranceMm = 2.54)
+        }
+        println("Session 002 hole detection per pair: $results")
+        // Measured baseline: 14 of 30 with the first detector, 25 of 30 with the current one.
+        assertTrue("$results", results.sumOf { it.matched } >= 25)
         assertTrue("$results", results.all { it.falsePositives <= 2 })
     }
 

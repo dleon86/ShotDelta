@@ -1,9 +1,10 @@
 package com.dleon86.shotdelta.domain
 
 /**
- * Scope turret math. A knob's position is an absolute click count; the number printed on the
- * dial is that count modulo the clicks per turn, so the same dial number repeats every turn.
- * One clockwise click is +1.
+ * Scope turret math. A knob's position is an absolute click count that runs the same way as the
+ * numbers printed on the dial: the dial shows that count modulo the clicks per turn, so the same
+ * number repeats every turn. Whether that's clockwise or counter-clockwise depends on the scope
+ * (see [applyTurn]).
  */
 object ScopeKnob {
     fun dialReading(clicks: Int, clicksPerTurn: Int = 10): Int = Math.floorMod(clicks, clicksPerTurn)
@@ -25,7 +26,8 @@ object ScopeKnob {
 
 enum class Turn { CW, CCW }
 
-fun applyTurn(clicks: Int, turn: Turn, count: Int): Int = when (turn) {
-    Turn.CW -> clicks + count
-    Turn.CCW -> clicks - count
+/** The click count after turning [count] clicks. [numbersUpClockwise] is false for scopes whose dial numbers rise counter-clockwise. */
+fun applyTurn(clicks: Int, turn: Turn, count: Int, numbersUpClockwise: Boolean = true): Int {
+    val up = (turn == Turn.CW) == numbersUpClockwise
+    return if (up) clicks + count else clicks - count
 }

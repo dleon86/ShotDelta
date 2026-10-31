@@ -22,4 +22,10 @@ class ScopeKnobTest {
         assertEquals(20, applyTurn(23, Turn.CCW, 3))
         assertEquals(-4, ScopeKnob.relative(19, 23))
     }
+
+    // Some scopes print their numbers counter-clockwise: there, turning clockwise counts down.
+    @Test fun turnsFollowTheDialsNumberingDirection() {
+        assertEquals(20, applyTurn(23, Turn.CW, 3, numbersUpClockwise = false))
+        assertEquals(26, applyTurn(23, Turn.CCW, 3, numbersUpClockwise = false))
+    }
 }

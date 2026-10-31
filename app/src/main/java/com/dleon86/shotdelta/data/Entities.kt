@@ -1,5 +1,6 @@
 package com.dleon86.shotdelta.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -24,6 +25,12 @@ data class Gun(
     val windageHome: Int = 0,
     val elevationHome: Int = 0,
     val clickValueMoa: Double? = null,
+    /**
+     * Which way the dial numbers rise. Click counts follow the numbers, so this decides whether a
+     * clockwise turn adds or subtracts. False matches the owner's first scope (numbers rise
+     * counter-clockwise); each gun sets its own on the gun screen.
+     */
+    @ColumnInfo(defaultValue = "0") val dialNumbersUpClockwise: Boolean = false,
 )
 
 @Entity
