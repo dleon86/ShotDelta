@@ -2,6 +2,7 @@ package com.dleon86.shotdelta
 
 import android.app.Application
 import android.util.Log
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,7 +14,11 @@ class ShotDeltaApp : Application() {
         private set
 
     /** For work that should outlive a single screen, like processing a photo after capture. */
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val appScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default +
+            // A failure in background work is logged rather than crashing the app.
+            CoroutineExceptionHandler { _, e -> Log.e(TAG, "Background work failed", e) },
+    )
 
     override fun onCreate() {
         super.onCreate()

@@ -10,6 +10,7 @@ import com.dleon86.shotdelta.data.Session
 import com.dleon86.shotdelta.data.ShotDeltaDatabase
 import com.dleon86.shotdelta.data.ShotRepository
 import com.dleon86.shotdelta.domain.Targets
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -68,6 +69,82 @@ class ProcessPhotoTest {
     @Test fun noPaperMarksPhotoFailed() = runTest {
         val sessionId = repo.createSession(Session(gunId = 1, targetId = Targets.BC27_12x18.id, distanceM = 9.144, startedAt = 0))
         val p = repo.addPhoto(sessionId, resource("wood_only.jpg").absolutePath)
+        assertEquals(ProcessResult.NoPaper(p.id), process(p.id))
+        assertEquals(PhotoStatus.FAILED, repo.getPhoto(p.id)!!.status)
+    }
+
+    private suspend fun newSession(): Long {
+        val gunId = repo.saveGun(Gun(name = "Trail", caliberMm = 4.5))
+        return repo.createSession(Session(gunId = gunId, targetId = Targets.BC27_12x18.id, distanceM = 9.144, startedAt = 0))
+    }
+
+    private val five = NextGroupSettings(shooterId = 1, ammoId = 1, distanceM = 9.144, aim = Targets.BC27_12x18.aimPoint, shotsFired = 5)
+
+    // Review finding C1: a failed photo must not let the next group absorb its holes, and must still record its group.
+    @Test fun failedPhotoKeepsItsGroupAndNextGroupDoesNotMixHoles() = runTest {
+        val sessionId = newSession()
+        process(repo.addPhoto(sessionId, shots[0].absolutePath).id)
+        val bad = repo.addPhoto(sessionId, resource("wood_only.jpg").absolutePath)
+        assertEquals(ProcessResult.NoPaper(bad.id), process(bad.id, next = five))
+        val p2 = repo.addPhoto(sessionId, shots[2].absolutePath)
+        process(p2.id, next = five)
+
+        val groups = repo.groupsFor(sessionId)
+        assertEquals(2, groups.size)
+        assertEquals(0, repo.holesFor(repo.groupForPhoto(bad.id)!!.id).size)
+        assertEquals(0, repo.holesFor(repo.groupForPhoto(p2.id)!!.id).size) // no clean previous photo to compare with
+    }
+
+    // Review finding I1 + C1 (baseline failed): fixing an earlier photo re-runs the later ones.
+    @Test fun reprocessingEarlierPhotoRefreshesLaterGroups() = runTest {
+        val sessionId = newSession()
+        val p0 = repo.addPhoto(sessionId, shots[0].absolutePath)
+        val p1 = repo.addPhoto(sessionId, shots[1].absolutePath)
+        process(p1.id, next = five) // baseline not processed yet: group created, nothing detected
+        val groupId = repo.groupForPhoto(p1.id)!!.id
+        assertEquals(0, repo.holesFor(groupId).size)
+
+        process.reprocessFrom(p0.id)
+        assertEquals(groupId, repo.groupForPhoto(p1.id)!!.id)
+        assertTrue(repo.holesFor(groupId).size >= 3)
+    }
+
+    // Review finding I2: re-processing a group keeps that group's own shot count.
+    @Test fun reprocessUsesGroupsOwnSettings() = runTest {
+        val sessionId = newSession()
+        process(repo.addPhoto(sessionId, shots[0].absolutePath).id)
+        val p1 = repo.addPhoto(sessionId, shots[1].absolutePath)
+        process(p1.id, next = five)
+        val again = process(p1.id, next = five.copy(shotsFired = 10)) as ProcessResult.NewGroup
+        assertEquals(5, again.expected)
+    }
+
+    // Review finding I3: two runs on the same photo at once make one group.
+    @Test fun concurrentProcessingCreatesOneGroup() = runTest {
+        val sessionId = newSession()
+        process(repo.addPhoto(sessionId, shots[0].absolutePath).id)
+        val p1 = repo.addPhoto(sessionId, shots[1].absolutePath)
+        val a = async { process(p1.id, next = five) }
+        val b = async { process(p1.id, next = five) }
+        a.await(); b.await()
+        assertEquals(1, repo.groupsFor(sessionId).size)
+    }
+
+    // Review finding I4: a photo left PROCESSED without its group (killed mid-way) is finished on resume.
+    @Test fun pendingFinishesProcessedPhotoWithoutGroup() = runTest {
+        val sessionId = newSession()
+        process(repo.addPhoto(sessionId, shots[0].absolutePath).id)
+        val p1 = repo.addPhoto(sessionId, shots[1].absolutePath)
+        repo.markProcessed(p1.id, "/missing.jpg", "[]")
+        process.processPending(sessionId)
+        assertTrue(repo.groupForPhoto(p1.id) != null)
+    }
+
+    // Review finding I5: an unreadable file fails the photo instead of throwing.
+    @Test fun unreadableImageMarksFailedInsteadOfThrowing() = runTest {
+        val sessionId = newSession()
+        val junk = File.createTempFile("junk", ".jpg").apply { writeText("not an image") }
+        val p = repo.addPhoto(sessionId, junk.absolutePath)
         assertEquals(ProcessResult.NoPaper(p.id), process(p.id))
         assertEquals(PhotoStatus.FAILED, repo.getPhoto(p.id)!!.status)
     }

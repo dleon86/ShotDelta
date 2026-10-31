@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dleon86.shotdelta.data.GroupWithHoles
+import com.dleon86.shotdelta.data.PhotoStatus
 import com.dleon86.shotdelta.data.SightZero
 import com.dleon86.shotdelta.domain.GroupStats
 import com.dleon86.shotdelta.domain.ScopeKnob
@@ -153,15 +154,19 @@ fun ActiveSessionScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         busy = true
         app.appScope.launch {
-            val file = container.photoStore.newOriginalFile(sessionId)
-            withContext(Dispatchers.IO) {
-                context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
-            }
-            val photo = repo.addPhoto(sessionId, file.absolutePath)
-            val result = container.processPhoto(photo.id, next = next)
-            withContext(Dispatchers.Main) {
-                busy = false
-                if (result !is ProcessResult.Baseline) onReview(photo.id)
+            try {
+                val file = container.photoStore.newOriginalFile(sessionId)
+                val copied = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } } != null
+                }
+                if (!copied) return@launch
+                val photo = repo.addPhoto(sessionId, file.absolutePath)
+                val result = container.processPhoto(photo.id, next = next)
+                withContext(Dispatchers.Main) {
+                    if (result !is ProcessResult.Baseline) onReview(photo.id)
+                }
+            } finally {
+                withContext(Dispatchers.Main) { busy = false }
             }
         }
     }
@@ -222,6 +227,17 @@ fun ActiveSessionScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Analysis overlay", Modifier.weight(1f))
                     Switch(showOverlay, { showOverlay = it })
+                }
+
+                // Photos where the target wasn't found and no group card leads to them (the baseline).
+                d.photos.filter { it.status == PhotoStatus.FAILED && d.groups.none { g -> g.group.photoId == it.id } }.forEach { p ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (p.index == 0) "Baseline photo: target not found" else "Photo ${p.index}: target not found",
+                                Modifier.weight(1f))
+                            TextButton(onClick = { onReview(p.id) }) { Text("Fix corners") }
+                        }
+                    }
                 }
 
                 d.groups.forEach { g -> GroupCard(g, units, ammoList.associate { it.id to it.name }, shooters.associate { it.id to it.name },

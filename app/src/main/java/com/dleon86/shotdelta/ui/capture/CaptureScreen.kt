@@ -3,6 +3,7 @@ package com.dleon86.shotdelta.ui.capture
 import android.Manifest
 import android.content.pm.PackageManager
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -126,7 +127,22 @@ fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoI
         )
     }
 
-    DisposableEffect(Unit) { onDispose { analysisExecutor.shutdown() } }
+    // Leaving mid-processing would let the result navigate from the wrong screen; it only takes a few seconds.
+    BackHandler(enabled = processing) {}
+
+    val analysis = remember {
+        ImageAnalysis.Builder()
+            .setResolutionSelector(fourByThree())
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+            .build()
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            analysis.clearAnalyzer()
+            analysisExecutor.shutdown()
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
@@ -138,11 +154,6 @@ fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoI
                     val provider = providerFuture.get()
                     val preview = Preview.Builder().setResolutionSelector(fourByThree()).build()
                         .also { it.surfaceProvider = previewView.surfaceProvider }
-                    val analysis = ImageAnalysis.Builder()
-                        .setResolutionSelector(fourByThree())
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
-                        .build()
                     analysis.setAnalyzer(analysisExecutor, PaperAnalyzer { r ->
                         val s = controller.onFrame(r.corners, r.width, r.height, r.timeMs)
                         ContextCompat.getMainExecutor(ctx).execute {

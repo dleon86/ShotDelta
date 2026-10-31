@@ -116,6 +116,32 @@ class ShotRepository(private val db: ShotDeltaDatabase) {
     suspend fun unprocessedPhotos(sessionId: Long): List<Photo> =
         db.photos().forSession(sessionId).filter { it.status == PhotoStatus.CAPTURED }
 
+    /**
+     * Records a successfully processed photo and its group in one transaction, so a crash can't
+     * leave a photo marked done without its group. Returns the group's id (null for a baseline).
+     */
+    suspend fun finishProcessing(
+        photoId: Long,
+        rectifiedPath: String,
+        quadJson: String,
+        existingGroupId: Long?,
+        newGroup: ShotGroup?,
+        detected: List<Vec2>,
+    ): Long? = db.withTransaction {
+        markProcessed(photoId, rectifiedPath, quadJson)
+        when {
+            existingGroupId != null -> existingGroupId.also { replaceDetected(it, detected) }
+            newGroup != null -> createGroup(newGroup, detected)
+            else -> null
+        }
+    }
+
+    /** Marks a photo failed, still saving its group (with no holes) so the shots aren't lost. */
+    suspend fun failPhoto(photoId: Long, newGroup: ShotGroup?) = db.withTransaction {
+        markFailed(photoId)
+        newGroup?.let { createGroup(it, emptyList()) }
+    }
+
     // --- Groups and holes ---
 
     suspend fun createGroup(group: ShotGroup, detected: List<Vec2>): Long = db.withTransaction {
