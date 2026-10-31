@@ -35,19 +35,22 @@ data class TargetGeometry(
 }
 
 object Targets {
-    // Placeholder geometry; replaced with values measured from shots/001 in the rectification task.
+    private val bc27Center = Vec2(153.0, 295.5)
+
+    // Ring sizes measured (to about ±1 mm) from the straightened first photo in shots/001,
+    // assuming the sheet is exactly 12 × 18 in. Each ring's outer edge is a vertical stadium.
     val BC27_12x18 = TargetGeometry(
         id = "bc27-12x18",
         name = "BC-27 silhouette (12×18 in)",
         widthMm = 304.8,
         heightMm = 457.2,
-        aimPoint = Vec2(152.4, 300.0),
+        aimPoint = bc27Center,
         zones = listOf(
-            ScoringZone("X", 10, Stadium(Vec2(152.4, 300.0), 20.0, 28.0)),
-            ScoringZone("10", 10, Stadium(Vec2(152.4, 300.0), 40.0, 55.0)),
-            ScoringZone("9", 9, Stadium(Vec2(152.4, 300.0), 80.0, 110.0)),
-            ScoringZone("8", 8, Stadium(Vec2(152.4, 300.0), 120.0, 165.0)),
-            ScoringZone("7", 7, Stadium(Vec2(152.4, 300.0), 160.0, 220.0)),
+            ScoringZone("X", 10, Stadium(bc27Center, 28.5, 42.0)),
+            ScoringZone("10", 10, Stadium(bc27Center, 50.0, 79.0)),
+            ScoringZone("9", 9, Stadium(bc27Center, 103.5, 160.0)),
+            ScoringZone("8", 8, Stadium(bc27Center, 156.0, 240.0)),
+            ScoringZone("7", 7, Stadium(bc27Center, 208.0, 317.0)),
         ),
     )
 
