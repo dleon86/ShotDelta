@@ -1,0 +1,71 @@
+# ShotDelta status
+
+_Last updated 2026-10-31._
+
+## Version 1: done
+
+Phase 1 of the [design spec](superpowers/specs/2026-10-31-shotdelta-design.md) is finished, installed on the owner's Pixel 10 Pro XL, and used at the backstop: six groups of five at 19 yd, with the scope tuned in.
+
+- **Branch:** all of version 1 is on `phase1`, pushed to GitHub. **It is not merged into `main` yet**, so merge it before starting version 2.
+- **Tests:** 58, all passing (`domain`, `vision`, `app`). See "Build and test" in `CLAUDE.md`.
+- **Database:** version 2. The owner's real sessions are on the phone, so every schema change needs a migration and a `MigrationTest`.
+
+What version 1 does:
+- **Setup and sessions:**
+  - set up guns, ammo and shooters
+  - start a new session or continue one
+  - delete a session (with a confirmation)
+- **Capture:** camera capture with guides and auto-capture, or import a photo.
+- **Image pipeline:** find the paper, straighten the photo, line it up with the previous one, and find the new holes.
+- **Review a group:**
+  - add, delete and drag holes, with a magnifier
+  - pinch zoom, and previous/next through the groups
+  - mark flyers
+  - edit the shot count (re-runs detection), distance and aim point
+  - adjust the paper corners by hand
+  - delete a photo or group (later groups are renumbered and re-checked)
+- **Scope:**
+  - click tracking with dial readings, following each gun's numbering direction
+  - "Doesn't match" correction
+  - "Mark as zero"
+- **Analysis:** group stats (offset, spread in in/mm, MOA and mil), analysis overlay, notes.
+- **Settings:** imperial and metric units.
+
+Hole detection finds 21 of 24 holes on `shots/001` and 25 of 30 on `shots/002` (the owner's first real session). Hand editing covers the rest.
+
+## Known rough edges (deferred)
+
+- **Detection:** it still misses about 1 hole per group of 5.
+- **Dial dialogs:** they assume 10 clicks per turn. When the dial is off by exactly half a turn, the app guesses a direction instead of asking.
+- **Camera permission:** if it's permanently denied, the app doesn't link to Settings.
+- **Corner editor:** it accepts crossed corners, which mirrors the image.
+- **Gun edit screen:** changing one knob's dial reading resets both knobs' starting points.
+- **Click counts:** a group's counts are read from the gun when its photo is processed, so re-processing after turning the knobs records the new counts.
+- **Saving:** notes are saved on every keystroke.
+- **Capture screen:** it assumes the BC-27 target.
+- **Previous/Next:** in the first on-device check, two taps of Next once ended on the home screen. It couldn't be reproduced in three later tries.
+
+## Version 2: planned
+
+In order (see "Phasing" in the spec):
+
+1. **Replay gallery** (the owner asked for this first):
+   - a gallery of each session's photos, annotated with every variable: shooter, date and time, gun, ammo, distance, aim point, dial readings, shot count and group stats
+   - a **replay**: a slide show that steps through the session group by group as the sheet fills up
+2. **Calibration intelligence:**
+   - learn which way and how far a click moves the group, for each gun and distance
+   - suggest scope adjustments
+   - ammo shootout
+   - progress charts
+
+After that come printable ArUco targets and more target types (phase 3), then the extras (phase 4), and later firearms and ballistics (phase 5).
+
+## Getting test data off the phone
+
+The app is debuggable, so its private files can be copied off with `run-as`:
+
+```bash
+adb exec-out run-as com.dleon86.shotdelta tar cf - files/sessions/<id> databases > data.tar
+```
+
+`shots/002` and `vision/src/test/resources/shots002_reference.json` were made this way from session 3. The reference holes are each group's non-deleted holes after the owner's review.

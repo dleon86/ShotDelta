@@ -2,6 +2,8 @@
 
 Native Android app (Kotlin) for logging air-gun target practice and calibrating a scope. Photograph the target, shoot a few rounds, photograph again. The app lines the photos up, finds the new holes, and records each batch as a group, together with its gun, ammo, distance, shooter, aim point, and scope click settings.
 
+**Where things stand:** `docs/STATUS.md` (what version 1 does, known rough edges, the version 2 plan). Keep it current when a version ships.
+
 **Design spec (source of truth):** `docs/superpowers/specs/2026-10-31-shotdelta-design.md`. Read it before making product decisions. If a change contradicts it, update the spec in the same change.
 
 ## Owner and how they work
