@@ -1,6 +1,7 @@
 package com.dleon86.shotdelta.process
 
 import android.util.Log
+import com.dleon86.shotdelta.data.HoleSource
 import com.dleon86.shotdelta.data.Photo
 import com.dleon86.shotdelta.data.PhotoStatus
 import com.dleon86.shotdelta.data.PhotoStore
@@ -61,13 +62,33 @@ class ProcessPhoto(private val repo: ShotRepository, private val store: PhotoSto
      * Re-runs [photoId] (e.g. with hand-placed corners) and then every later photo in the session,
      * since each later photo was aligned to and compared with this one.
      */
-    suspend fun reprocessFrom(photoId: Long, manualQuad: Quad? = null): ProcessResult = lock.withLock {
+    suspend fun reprocessFrom(photoId: Long, manualQuad: Quad? = null): ProcessResult =
+        lock.withLock { reprocessChain(photoId, manualQuad) }
+
+    /**
+     * Finds the holes again for one photo, e.g. after its group's shot count was edited. Later photos
+     * don't need it: they compare against this photo's image, which doesn't change.
+     */
+    suspend fun redetect(photoId: Long): ProcessResult = lock.withLock {
+        process(photoId, quadFromJson(repo.getPhoto(photoId)?.quadJson), null)
+    }
+
+    /** Deletes a photo and its group, then re-runs the photos after it against their new neighbors. */
+    suspend fun deletePhoto(photoId: Long) = lock.withLock {
+        val photo = repo.getPhoto(photoId) ?: return@withLock
+        val replacement = repo.deletePhoto(photoId)
+        store.deleteIfOwned(photo.originalPath)
+        photo.rectifiedPath?.let { store.deleteIfOwned(it) }
+        if (replacement != null) reprocessChain(replacement, quadFromJson(repo.getPhoto(replacement)?.quadJson))
+    }
+
+    private suspend fun reprocessChain(photoId: Long, manualQuad: Quad?): ProcessResult {
         val result = process(photoId, manualQuad, null)
-        val photo = repo.getPhoto(photoId) ?: return@withLock result
+        val photo = repo.getPhoto(photoId) ?: return result
         repo.photosFor(photo.sessionId).filter { it.index > photo.index }.sortedBy { it.index }.forEach { later ->
             process(later.id, quadFromJson(later.quadJson), null)
         }
-        result
+        return result
     }
 
     /** Finishes photos that were saved but not fully processed (e.g. the app closed mid-way). */
@@ -119,8 +140,11 @@ class ProcessPhoto(private val repo: ShotRepository, private val store: PhotoSto
                 val aligned = if (reference == null) rectified else Aligner.align(reference, rectified).also { mats += it }
                 // ...but only look for new holes against the photo taken right before this one.
                 val previousIsClean = earlier.maxByOrNull { it.index }?.let { it.index == photo.index - 1 && it.isUsable() } == true
+                // Ask for extra candidates when the user has placed or deleted holes: some detections
+                // will land on those and be dropped, and the rest should still fill the shot count.
+                val edited = existing?.let { g -> repo.allHolesFor(g.id).count { it.deleted || it.source == HoleSource.MANUAL } } ?: 0
                 val holes = if (photo.index > 0 && previousIsClean && reference != null) {
-                    HoleDetector.detectNew(reference, aligned, settings.shotsFired, gun?.caliberMm ?: 4.5).map { it.centerMm }
+                    HoleDetector.detectNew(reference, aligned, settings.shotsFired + edited, gun?.caliberMm ?: 4.5).map { it.centerMm }
                 } else emptyList()
 
                 val out = store.rectifiedFile(session.id, photo.index)

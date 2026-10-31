@@ -148,4 +148,44 @@ class ProcessPhotoTest {
         assertEquals(ProcessResult.NoPaper(p.id), process(p.id))
         assertEquals(PhotoStatus.FAILED, repo.getPhoto(p.id)!!.status)
     }
+
+    @Test fun redetectUsesTheGroupsEditedShotCountAndKeepsManualHoles() = runTest {
+        val sessionId = newSession()
+        process(repo.addPhoto(sessionId, shots[0].absolutePath).id)
+        val p1 = repo.addPhoto(sessionId, shots[1].absolutePath)
+        val first = process(p1.id, next = five.copy(shotsFired = 2)) as ProcessResult.NewGroup
+        assertTrue("found ${first.found}", first.found <= 2)
+        val group = repo.groupForPhoto(p1.id)!!
+        repo.addManualHole(group.id, com.dleon86.shotdelta.domain.Vec2(20.0, 20.0))
+
+        repo.updateGroup(group.copy(shotsFired = 5))
+        val again = process.redetect(p1.id) as ProcessResult.NewGroup
+
+        assertEquals(5, again.expected)
+        assertTrue("found ${again.found}", again.found in 4..5)
+        assertTrue(repo.holesFor(group.id).any { it.xMm == 20.0 && it.yMm == 20.0 })
+    }
+
+    // A duplicate import: deleting it re-runs the next photo against the one before the duplicate.
+    @Test fun deletingADuplicatePhotoReprocessesTheRest() = runTest {
+        val sessionId = newSession()
+        process(repo.addPhoto(sessionId, shots[0].absolutePath).id)
+        process(repo.addPhoto(sessionId, shots[1].absolutePath).id, next = five)
+        val duplicate = repo.addPhoto(sessionId, shots[1].absolutePath)
+        process(duplicate.id, next = five)
+        val p3 = repo.addPhoto(sessionId, shots[2].absolutePath)
+        process(p3.id, next = five)
+
+        process.deletePhoto(duplicate.id)
+
+        val photos = repo.photosFor(sessionId)
+        assertEquals(listOf(0, 1, 2), photos.map { it.index })
+        assertTrue(photos.all { it.status == PhotoStatus.PROCESSED })
+        assertEquals(store.rectifiedFile(sessionId, 2).absolutePath, repo.getPhoto(p3.id)!!.rectifiedPath)
+        val last = repo.groupForPhoto(p3.id)!!
+        assertEquals(2, last.index)
+        assertTrue("found ${repo.holesFor(last.id).size}", repo.holesFor(last.id).size >= 3)
+        // Only files in the app's own photo folder are deleted, never a file it merely points at.
+        assertTrue(shots[1].exists())
+    }
 }

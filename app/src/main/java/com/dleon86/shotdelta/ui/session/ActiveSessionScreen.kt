@@ -62,6 +62,7 @@ import com.dleon86.shotdelta.domain.formatDistance
 import com.dleon86.shotdelta.domain.formatLength
 import com.dleon86.shotdelta.process.NextGroupSettings
 import com.dleon86.shotdelta.process.ProcessResult
+import com.dleon86.shotdelta.ui.DistanceField
 import com.dleon86.shotdelta.ui.PickerButton
 import com.dleon86.shotdelta.ui.ScreenScaffold
 import com.dleon86.shotdelta.ui.Stepper
@@ -255,8 +256,13 @@ fun ActiveSessionScreen(
                             Stepper(n.shotsFired.toString(), { updateNext(n.copy(shotsFired = maxOf(1, n.shotsFired - 1))) },
                                 { updateNext(n.copy(shotsFired = n.shotsFired + 1)) })
                         }
+                        DistanceField(n.distanceM, units, onChange = { m ->
+                            updateNext(n.copy(distanceM = m))
+                            // The session remembers the latest distance, so the next session starts there.
+                            scope.launch { repo.updateSession(d.session.copy(distanceM = m)) }
+                        }, modifier = Modifier.fillMaxWidth())
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Distance ${formatDistance(n.distanceM, units)}", Modifier.weight(1f))
+                            Text("Aim point", Modifier.weight(1f))
                             FilterChip(selected = settingAim, onClick = { settingAim = !settingAim },
                                 label = { Text(if (settingAim) "Tap the target" else "Set aim") })
                             TextButton(onClick = { updateNext(n.copy(aim = target.aimPoint)) }) { Text("Center") }
@@ -313,7 +319,8 @@ private fun GroupCard(
                 TextButton(onClick = onEdit) { Text("Edit holes") }
             }
             Text("${shooterNames[g.group.shooterId] ?: "?"} · ${ammoNames[g.group.ammoId] ?: "?"} · " +
-                "${g.holes.size} of ${g.group.shotsFired} holes", style = MaterialTheme.typography.bodySmall)
+                "${formatDistance(g.group.distanceM, units)} · ${g.holes.size} of ${g.group.shotsFired} holes",
+                style = MaterialTheme.typography.bodySmall)
             Text("Dials W ${ScopeKnob.dialReading(g.group.windageClicks, clicksPerTurn)} / E ${ScopeKnob.dialReading(g.group.elevationClicks, clicksPerTurn)}",
                 style = MaterialTheme.typography.bodySmall)
             if (s != null) {

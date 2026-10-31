@@ -54,6 +54,10 @@ interface PhotoDao {
     @Query("SELECT * FROM Photo") fun observeAll(): Flow<List<Photo>>
     @Insert suspend fun insert(photo: Photo): Long
     @Update suspend fun update(photo: Photo)
+    @Query("DELETE FROM Photo WHERE id = :id") suspend fun delete(id: Long)
+    /** Closes the gap a deleted photo leaves, so indexes stay 0, 1, 2, ... */
+    @Query("UPDATE Photo SET `index` = `index` - 1 WHERE sessionId = :sessionId AND `index` > :index")
+    suspend fun shiftDownAfter(sessionId: Long, index: Int)
 }
 
 @Dao
@@ -67,6 +71,9 @@ interface GroupDao {
     @Query("SELECT * FROM ShotGroup") fun observeAll(): Flow<List<ShotGroup>>
     @Insert suspend fun insert(group: ShotGroup): Long
     @Update suspend fun update(group: ShotGroup)
+    @Query("DELETE FROM ShotGroup WHERE id = :id") suspend fun delete(id: Long)
+    @Query("UPDATE ShotGroup SET `index` = `index` - 1 WHERE sessionId = :sessionId AND `index` > :index")
+    suspend fun shiftDownAfter(sessionId: Long, index: Int)
 }
 
 @Dao
@@ -82,6 +89,7 @@ interface HoleDao {
     @Update suspend fun update(hole: Hole)
     @Query("DELETE FROM Hole WHERE groupId = :groupId AND source = 'DETECTED' AND deleted = 0")
     suspend fun deleteLiveDetected(groupId: Long)
+    @Query("DELETE FROM Hole WHERE groupId = :groupId") suspend fun deleteForGroup(groupId: Long)
 }
 
 @Dao

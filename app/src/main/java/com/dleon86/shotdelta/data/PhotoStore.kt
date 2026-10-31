@@ -10,4 +10,10 @@ class PhotoStore(private val filesDir: File) {
     fun newOriginalFile(sessionId: Long): File = File(sessionDir(sessionId), "original_${System.currentTimeMillis()}.jpg")
 
     fun rectifiedFile(sessionId: Long, index: Int): File = File(sessionDir(sessionId), "aligned_$index.jpg")
+
+    /** Deletes [path] only if it's one of ours, never a file elsewhere that a photo merely points at. */
+    fun deleteIfOwned(path: String) {
+        val file = File(path).canonicalFile
+        if (file.startsWith(File(filesDir, "sessions").canonicalFile)) file.delete()
+    }
 }

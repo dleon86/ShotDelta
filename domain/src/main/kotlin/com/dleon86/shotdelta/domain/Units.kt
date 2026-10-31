@@ -38,6 +38,12 @@ fun distanceInUnit(meters: Double, system: UnitSystem): Double = when (system) {
     UnitSystem.METRIC -> meters
 }
 
+/** The distance as text for an editable field: "19" or "17.4", never "19.0". */
+fun distanceFieldText(meters: Double, system: UnitSystem): String {
+    val tenths = (distanceInUnit(meters, system) * 10).roundToInt()
+    return if (tenths % 10 == 0) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}"
+}
+
 /** Parses a distance typed in yards (imperial) or meters (metric). Returns meters, or null if invalid. */
 fun parseDistance(text: String, system: UnitSystem): Double? {
     val value = text.trim().toDoubleOrNull() ?: return null
