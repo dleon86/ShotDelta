@@ -143,4 +143,21 @@ class ShotRepositoryTest {
         val (_, photos) = sessionWithPhotos(3)
         assertNull(repo.deletePhoto(photos[2].id))
     }
+
+    @Test fun deletingASessionRemovesEverythingInItAndNothingElse() = runTest {
+        val (doomed, photos) = sessionWithPhotos(3)
+        val (kept, _) = sessionWithPhotos(2)
+        val doomedGroups = repo.groupsFor(doomed).map { it.id }
+
+        repo.deleteSession(doomed)
+
+        assertNull(repo.getSession(doomed))
+        assertEquals(0, repo.photosFor(doomed).size)
+        assertEquals(0, repo.groupsFor(doomed).size)
+        assertTrue(doomedGroups.all { db.holes().allForGroup(it).isEmpty() })
+        assertNull(repo.getPhoto(photos[0].id))
+        assertEquals(2, repo.photosFor(kept).size)
+        assertEquals(1, repo.groupsFor(kept).size)
+        assertEquals(1, repo.holesFor(repo.groupsFor(kept).single().id).size)
+    }
 }

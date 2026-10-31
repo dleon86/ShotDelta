@@ -42,6 +42,7 @@ interface SessionDao {
     @Query("SELECT * FROM Session WHERE id = :id") suspend fun get(id: Long): Session?
     @Insert suspend fun insert(session: Session): Long
     @Update suspend fun update(session: Session)
+    @Query("DELETE FROM Session WHERE id = :id") suspend fun delete(id: Long)
 }
 
 @Dao
@@ -55,6 +56,7 @@ interface PhotoDao {
     @Insert suspend fun insert(photo: Photo): Long
     @Update suspend fun update(photo: Photo)
     @Query("DELETE FROM Photo WHERE id = :id") suspend fun delete(id: Long)
+    @Query("DELETE FROM Photo WHERE sessionId = :sessionId") suspend fun deleteForSession(sessionId: Long)
     /** Closes the gap a deleted photo leaves, so indexes stay 0, 1, 2, ... */
     @Query("UPDATE Photo SET `index` = `index` - 1 WHERE sessionId = :sessionId AND `index` > :index")
     suspend fun shiftDownAfter(sessionId: Long, index: Int)
@@ -72,6 +74,7 @@ interface GroupDao {
     @Insert suspend fun insert(group: ShotGroup): Long
     @Update suspend fun update(group: ShotGroup)
     @Query("DELETE FROM ShotGroup WHERE id = :id") suspend fun delete(id: Long)
+    @Query("DELETE FROM ShotGroup WHERE sessionId = :sessionId") suspend fun deleteForSession(sessionId: Long)
     @Query("UPDATE ShotGroup SET `index` = `index` - 1 WHERE sessionId = :sessionId AND `index` > :index")
     suspend fun shiftDownAfter(sessionId: Long, index: Int)
 }
@@ -90,6 +93,8 @@ interface HoleDao {
     @Query("DELETE FROM Hole WHERE groupId = :groupId AND source = 'DETECTED' AND deleted = 0")
     suspend fun deleteLiveDetected(groupId: Long)
     @Query("DELETE FROM Hole WHERE groupId = :groupId") suspend fun deleteForGroup(groupId: Long)
+    @Query("DELETE FROM Hole WHERE groupId IN (SELECT id FROM ShotGroup WHERE sessionId = :sessionId)")
+    suspend fun deleteForSession(sessionId: Long)
 }
 
 @Dao

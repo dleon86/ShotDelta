@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -93,7 +95,7 @@ private const val MAX_ZOOM = 8f
  * too, and the whole photo deleted (a duplicate import, say). Every edit is saved immediately.
  */
 @Composable
-fun ReviewScreen(photoId: Long, onDone: () -> Unit) {
+fun ReviewScreen(photoId: Long, onDone: () -> Unit, onOpen: (photoId: Long) -> Unit) {
     val container = appContainer()
     val app = shotDeltaApp()
     val repo = container.repository
@@ -113,6 +115,9 @@ fun ReviewScreen(photoId: Long, onDone: () -> Unit) {
     val target = Targets.byId(d.session.targetId)
     val mine = d.groups.find { it.group.photoId == photoId }
     val earlier = d.groups.filter { it.group.index < p.index }
+    // Neighbors for previous/next: every photo in the session, the baseline included.
+    val previousPhoto = d.photos.filter { it.index < p.index }.maxByOrNull { it.index }
+    val nextPhoto = d.photos.filter { it.index > p.index }.minByOrNull { it.index }
 
     fun reprocess(quad: com.dleon86.shotdelta.vision.Quad) {
         busy = true
@@ -157,9 +162,15 @@ fun ReviewScreen(photoId: Long, onDone: () -> Unit) {
     }
 
     ScreenScaffold(
-        title = mine?.let { "Group ${it.group.index}" } ?: "Baseline",
+        title = mine?.let { "Group ${it.group.index} of ${d.groups.size}" } ?: "Baseline",
         onBack = onDone,
         actions = {
+            IconButton(onClick = { previousPhoto?.let { onOpen(it.id) } }, enabled = previousPhoto != null && !busy) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous group")
+            }
+            IconButton(onClick = { nextPhoto?.let { onOpen(it.id) } }, enabled = nextPhoto != null && !busy) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next group")
+            }
             IconButton(onClick = { confirmDelete = true }, enabled = !busy) {
                 Icon(Icons.Default.Delete, contentDescription = "Delete photo")
             }

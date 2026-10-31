@@ -61,7 +61,12 @@ fun ShotDeltaNav() {
             )
         }
         composable("review/{photoId}", listOf(navArgument("photoId") { type = NavType.LongType })) {
-            ReviewScreen(photoId = it.arguments!!.getLong("photoId"), onDone = back)
+            ReviewScreen(
+                photoId = it.arguments!!.getLong("photoId"),
+                onDone = back,
+                // Swap this review for the neighbor's, so Back still returns straight to the session.
+                onOpen = { other -> nav.navigate("review/$other") { popUpTo("review/{photoId}") { inclusive = true } } },
+            )
         }
         composable("ammo") { AmmoScreen(onBack = back) }
         composable("shooters") { ShootersScreen(onBack = back) }

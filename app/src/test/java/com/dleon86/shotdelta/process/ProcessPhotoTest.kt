@@ -188,4 +188,18 @@ class ProcessPhotoTest {
         // Only files in the app's own photo folder are deleted, never a file it merely points at.
         assertTrue(shots[1].exists())
     }
+
+    @Test fun deletingASessionRemovesItsFolderButNotOutsideFiles() = runTest {
+        val sessionId = newSession()
+        process(repo.addPhoto(sessionId, shots[0].absolutePath).id)
+        process(repo.addPhoto(sessionId, shots[1].absolutePath).id, next = five)
+        val folder = store.rectifiedFile(sessionId, 0).parentFile!!
+        assertTrue(folder.exists())
+
+        process.deleteSession(sessionId)
+
+        assertTrue(!folder.exists())
+        assertTrue(shots[0].exists())
+        assertEquals(null, repo.getSession(sessionId))
+    }
 }

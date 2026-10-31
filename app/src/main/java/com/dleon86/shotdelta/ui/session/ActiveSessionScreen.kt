@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -114,6 +115,7 @@ fun ActiveSessionScreen(
     var settingAim by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     var zeroVersion by remember { mutableIntStateOf(0) }
     var next by remember { mutableStateOf(container.nextGroups[sessionId]) }
 
@@ -172,6 +174,25 @@ fun ActiveSessionScreen(
         }
     }
 
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete this session?") },
+            text = {
+                Text("Its ${d.groups.size} groups and ${d.photos.size} photos are deleted from the phone. This can't be undone.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    container.nextGroups.remove(sessionId)
+                    app.appScope.launch { container.processPhoto.deleteSession(sessionId) }
+                    onBack()
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
+
     val latest = d.photos.filter { it.rectifiedPath != null }.maxByOrNull { it.index }
     val hasBaseline = latest != null
 
@@ -187,6 +208,10 @@ fun ActiveSessionScreen(
                         menuOpen = false
                         importLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
+                )
+                DropdownMenuItem(
+                    text = { Text("Delete session") },
+                    onClick = { menuOpen = false; confirmDelete = true },
                 )
             }
         },

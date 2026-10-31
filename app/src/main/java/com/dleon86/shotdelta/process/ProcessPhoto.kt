@@ -82,6 +82,12 @@ class ProcessPhoto(private val repo: ShotRepository, private val store: PhotoSto
         if (replacement != null) reprocessChain(replacement, quadFromJson(repo.getPhoto(replacement)?.quadJson))
     }
 
+    /** Deletes a whole session and its photo folder. Waits for any processing in progress first. */
+    suspend fun deleteSession(sessionId: Long) = lock.withLock {
+        repo.deleteSession(sessionId)
+        store.deleteSession(sessionId)
+    }
+
     private suspend fun reprocessChain(photoId: Long, manualQuad: Quad?): ProcessResult {
         val result = process(photoId, manualQuad, null)
         val photo = repo.getPhoto(photoId) ?: return result
