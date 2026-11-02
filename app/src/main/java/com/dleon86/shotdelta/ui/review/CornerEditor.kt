@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.dleon86.shotdelta.domain.Vec2
 import com.dleon86.shotdelta.process.loadUpright
+import com.dleon86.shotdelta.ui.theme.LocalMarks
 import com.dleon86.shotdelta.vision.Quad
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,6 +51,7 @@ private class Preview(val bitmap: Bitmap, val toOriginal: Double)
  */
 @Composable
 fun CornerEditor(originalPath: String, initial: Quad?, onApply: (Quad) -> Unit, onCancel: () -> Unit) {
+    val activeColor = LocalMarks.current.cornerActive
     var unreadable by remember { mutableStateOf(false) }
     val preview by produceState<Preview?>(null, originalPath) {
         value = withContext(Dispatchers.Default) {
@@ -111,7 +113,7 @@ fun CornerEditor(originalPath: String, initial: Quad?, onApply: (Quad) -> Unit, 
                 val pts = corners.map { Offset((it.x * s).toFloat(), (it.y * s).toFloat()) }
                 for (i in 0 until 4) drawLine(Color.Yellow, pts[i], pts[(i + 1) % 4], strokeWidth = 4f)
                 pts.forEachIndexed { i, o ->
-                    drawCircle(if (i == dragging) Color.Green else Color.Yellow, radius = 28f, center = o, style = Stroke(5f))
+                    drawCircle(if (i == dragging) activeColor else Color.Yellow, radius = 28f, center = o, style = Stroke(5f))
                 }
             }
         }

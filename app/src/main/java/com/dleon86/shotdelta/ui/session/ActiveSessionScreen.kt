@@ -69,7 +69,14 @@ import com.dleon86.shotdelta.ui.ScreenScaffold
 import com.dleon86.shotdelta.ui.Stepper
 import com.dleon86.shotdelta.ui.appContainer
 import com.dleon86.shotdelta.ui.shotDeltaApp
-import com.dleon86.shotdelta.ui.theme.groupColor
+import com.dleon86.shotdelta.data.OverlayLayers
+import com.dleon86.shotdelta.ui.theme.LocalMarks
+import com.dleon86.shotdelta.ui.theme.drawHoleMark
+import com.dleon86.shotdelta.ui.theme.drawMarkShape
+import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.graphics.drawscope.Fill
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -111,7 +118,9 @@ fun ActiveSessionScreen(
     val ammoList by repo.observeAmmo().collectAsStateWithLifecycle(emptyList())
     val shooters by repo.observeShooters().collectAsStateWithLifecycle(emptyList())
 
-    var showOverlay by remember { mutableStateOf(true) }
+    val overlay by container.settings.overlayLayers.collectAsStateWithLifecycle(OverlayLayers())
+    var overlayMenuOpen by remember { mutableStateOf(false) }
+    val marks = LocalMarks.current
     var settingAim by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -232,27 +241,50 @@ fun ActiveSessionScreen(
                         settingAim = false
                     } else null,
                 ) { map ->
-                    d.groups.forEach { g ->
-                        val color = groupColor(g.group.index)
+                    if (overlay.enabled) d.groups.forEach { g ->
+                        val color = marks.groupColor(g.group.index)
                         val pts = g.holes.map { Vec2(it.xMm, it.yMm) }
-                        drawGroupBox(map, pts, color)
-                        g.holes.forEach { h ->
-                            drawCircle(color, radius = map.mm(3.5), center = map.toScreen(Vec2(h.xMm, h.yMm)), style = Stroke(3f))
+                        if (overlay.box) drawGroupBox(map, pts, color, marks.halo)
+                        if (overlay.holes) g.holes.forEach { h ->
+                            drawHoleMark(map.toScreen(Vec2(h.xMm, h.yMm)), map.mm(3.5), marks.groupShape(g.group.index), color, 3f, marks.halo)
                         }
-                        if (showOverlay) g.stats()?.let { s ->
+                        if (overlay.center) g.stats()?.let { s ->
                             val c = map.toScreen(s.center)
+                            if (marks.halo) {
+                                drawLine(Color.Black, c.copy(x = c.x - map.mm(4.0)), c.copy(x = c.x + map.mm(4.0)), strokeWidth = 8f)
+                                drawLine(Color.Black, c.copy(y = c.y - map.mm(4.0)), c.copy(y = c.y + map.mm(4.0)), strokeWidth = 8f)
+                            }
                             drawLine(color, c.copy(x = c.x - map.mm(4.0)), c.copy(x = c.x + map.mm(4.0)), strokeWidth = 5f)
                             drawLine(color, c.copy(y = c.y - map.mm(4.0)), c.copy(y = c.y + map.mm(4.0)), strokeWidth = 5f)
                         }
                     }
-                    if (showOverlay || settingAim) next?.let { drawAim(map, it.aim, if (settingAim) Color.Yellow else Color.Red) }
+                    if ((overlay.enabled && overlay.aim) || settingAim) next?.let { drawAim(map, it.aim, if (settingAim) marks.aimSetting else marks.aim, marks.halo) }
                 }
             }
 
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Analysis overlay", Modifier.weight(1f))
-                    Switch(showOverlay, { showOverlay = it })
+                    Box {
+                        IconButton(onClick = { overlayMenuOpen = true }) {
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = "Choose what the overlay shows")
+                        }
+                        DropdownMenu(expanded = overlayMenuOpen, onDismissRequest = { overlayMenuOpen = false }) {
+                            // The menu stays open on a tap, so several can be switched in one go.
+                            fun setLayers(layers: OverlayLayers) { scope.launch { container.settings.setOverlayLayers(layers) } }
+                            OverlayItem("Group center", overlay.center) { setLayers(overlay.copy(center = it)) }
+                            OverlayItem("Group box", overlay.box) { setLayers(overlay.copy(box = it)) }
+                            OverlayItem("Hole markers", overlay.holes) { setLayers(overlay.copy(holes = it)) }
+                            OverlayItem("Aim point", overlay.aim) { setLayers(overlay.copy(aim = it)) }
+                        }
+                    }
+                    Switch(overlay.enabled, { on -> scope.launch { container.settings.setOverlayLayers(overlay.copy(enabled = on)) } })
+                }
+
+                Button(onClick = onTakePhoto, enabled = !busy, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+                    Icon(Icons.Default.CameraAlt, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text(if (hasBaseline) "Take photo" else "Take baseline photo")
                 }
 
                 // Photos where the target wasn't found and no group card leads to them (the baseline).
@@ -313,16 +345,18 @@ fun ActiveSessionScreen(
                 var notes by remember(d.session.id) { mutableStateOf(d.session.notes) }
                 OutlinedTextField(notes, { notes = it; scope.launch { repo.updateSession(d.session.copy(notes = it)) } },
                     label = { Text("Session notes") }, modifier = Modifier.fillMaxWidth())
-
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = onTakePhoto, enabled = !busy, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-                    Icon(Icons.Default.CameraAlt, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text(if (hasBaseline) "Take photo" else "Take baseline photo")
-                }
             }
         }
     }
+}
+
+@Composable
+private fun OverlayItem(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        leadingIcon = { Checkbox(checked, onCheckedChange = null) },
+        onClick = { onChange(!checked) },
+    )
 }
 
 @Composable
@@ -339,7 +373,12 @@ private fun GroupCard(
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(14.dp).background(groupColor(g.group.index)))
+                val marks = LocalMarks.current
+                // On the card too, so a group's color and shape can be matched to its marks on the target.
+                Canvas(Modifier.size(16.dp)) {
+                    drawMarkShape(center, size.minDimension * 0.4f, marks.groupShape(g.group.index), marks.groupColor(g.group.index), Fill)
+                    if (marks.halo) drawMarkShape(center, size.minDimension * 0.4f, marks.groupShape(g.group.index), Color.Black, Stroke(1.5.dp.toPx()))
+                }
                 Text("  Group ${g.group.index}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = onEdit) { Text("Edit holes") }
             }

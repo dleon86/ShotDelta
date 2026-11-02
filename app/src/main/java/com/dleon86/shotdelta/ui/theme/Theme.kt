@@ -8,12 +8,12 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 
 /** Material You colors from the phone's wallpaper when available, otherwise a blue scheme. */
 @Composable
-fun ShotDeltaTheme(content: @Composable () -> Unit) {
+fun ShotDeltaTheme(colorblind: Boolean = false, content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val colors = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
@@ -21,19 +21,7 @@ fun ShotDeltaTheme(content: @Composable () -> Unit) {
         dark -> darkColorScheme()
         else -> lightColorScheme()
     }
-    MaterialTheme(colorScheme = colors, content = content)
+    CompositionLocalProvider(LocalMarks provides if (colorblind) ColorblindMarks else StandardMarks) {
+        MaterialTheme(colorScheme = colors, content = content)
+    }
 }
-
-/** One color per group, cycling. Chosen to stay distinct on the blue target and on each other. */
-val GroupColors = listOf(
-    Color(0xFFFFC107), // amber
-    Color(0xFF00E676), // green
-    Color(0xFFFF4081), // pink
-    Color(0xFF00E5FF), // cyan
-    Color(0xFFFF6E40), // orange
-    Color(0xFFE040FB), // purple
-    Color(0xFFFFFFFF), // white
-    Color(0xFFC6FF00), // lime
-)
-
-fun groupColor(index: Int): Color = GroupColors[(index - 1).mod(GroupColors.size)]

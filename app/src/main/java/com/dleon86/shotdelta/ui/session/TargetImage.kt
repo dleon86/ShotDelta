@@ -59,19 +59,25 @@ fun TargetImage(
 }
 
 /** A crosshair marking where the shooter aimed. */
-fun DrawScope.drawAim(map: TargetMapper, aim: Vec2, color: Color = Color.Red) {
+fun DrawScope.drawAim(map: TargetMapper, aim: Vec2, color: Color = Color.Red, halo: Boolean = false) {
     val c = map.toScreen(aim)
     val r = map.mm(6.0)
+    if (halo) {
+        drawLine(Color.Black, c - Offset(r, 0f), c + Offset(r, 0f), strokeWidth = 6f)
+        drawLine(Color.Black, c - Offset(0f, r), c + Offset(0f, r), strokeWidth = 6f)
+        drawCircle(Color.Black, radius = r * 0.6f, center = c, style = Stroke(5f))
+    }
     drawLine(color, c - Offset(r, 0f), c + Offset(r, 0f), strokeWidth = 3f)
     drawLine(color, c - Offset(0f, r), c + Offset(0f, r), strokeWidth = 3f)
     drawCircle(color, radius = r * 0.6f, center = c, style = Stroke(2f))
 }
 
 /** A box around a group's holes, padded by 6 mm, in the group's color. */
-fun DrawScope.drawGroupBox(map: TargetMapper, holes: List<Vec2>, color: Color) {
+fun DrawScope.drawGroupBox(map: TargetMapper, holes: List<Vec2>, color: Color, halo: Boolean = false) {
     if (holes.isEmpty()) return
     val pad = 6.0
     val tl = map.toScreen(Vec2(holes.minOf { it.x } - pad, holes.minOf { it.y } - pad))
     val br = map.toScreen(Vec2(holes.maxOf { it.x } + pad, holes.maxOf { it.y } + pad))
+    if (halo) drawRect(Color.Black, topLeft = tl, size = Size(br.x - tl.x, br.y - tl.y), style = Stroke(7f))
     drawRect(color, topLeft = tl, size = Size(br.x - tl.x, br.y - tl.y), style = Stroke(4f))
 }
