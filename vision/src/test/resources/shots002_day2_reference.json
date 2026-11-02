@@ -1,0 +1,9 @@
+{
+  "note": "Same session as shots002_reference.json, second day (2026-11-02), warmer light, pink pins. Images are the app's aligned_N.jpg as saved with the old paper detection, so their top edge is smeared. Holes are the owner's hand-checked holes, in mm.",
+  "pairs": [
+    {"from": 6, "to": 7, "holes": [[140.51, 305.44], [200.62, 260.66], [185.09, 273.39], [157.93, 298.01], [180.27, 380.8]]},
+    {"from": 7, "to": 8, "holes": [[131.0, 337.73], [211.45, 285.5], [131.61, 277.83], [145.33, 272.54], [189.77, 278.8]]},
+    {"from": 8, "to": 9, "holes": [[175.05, 261.59], [200.05, 245.71], [189.33, 246.42], [130.51, 299.5], [168.66, 262.87]]},
+    {"from": 9, "to": 10, "holes": [[162.43, 263.25], [94.84, 273.96], [212.97, 311.77], [173.81, 356.97], [179.52, 296.95]]}
+  ]
+}

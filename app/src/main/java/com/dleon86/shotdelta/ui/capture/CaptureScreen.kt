@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -57,6 +58,7 @@ import com.dleon86.shotdelta.domain.Targets
 import com.dleon86.shotdelta.process.ProcessResult
 import com.dleon86.shotdelta.ui.appContainer
 import com.dleon86.shotdelta.ui.shotDeltaApp
+import com.dleon86.shotdelta.ui.theme.LocalMarks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -196,7 +198,7 @@ fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoI
                 CircularProgressIndicator(Modifier.size(72.dp), color = Color.White)
             } else {
                 val progress = (state as? CaptureState.Steady)?.progress ?: 0f
-                CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(84.dp), color = Color(0xFF97C459), trackColor = Color.White.copy(alpha = 0.3f))
+                CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(84.dp), color = LocalMarks.current.steady, trackColor = Color.White.copy(alpha = 0.3f))
                 FilledIconButton(onClick = { takePhoto() }, modifier = Modifier.size(64.dp).align(Alignment.Center)) {
                     Icon(Icons.Default.Camera, contentDescription = "Take photo now")
                 }
@@ -210,12 +212,13 @@ private fun fourByThree() = ResolutionSelector.Builder()
     .build()
 
 /**
- * Draws the detected sheet outline (amber while coaching, green while steady) and a white guide
+ * Draws the detected sheet outline (one color while coaching, another while steady) and a white guide
  * box showing where the sheet should go. Frame coordinates are mapped the same way PreviewView's
  * FIT_CENTER maps the camera image onto the screen.
  */
 @Composable
 private fun GuideOverlay(frame: FrameResult?, state: CaptureState, paperAspect: Double) {
+    val marks = LocalMarks.current
     Canvas(Modifier.fillMaxSize()) {
         val f = frame ?: return@Canvas
         val scale = minOf(size.width / f.width, size.height / f.height)
@@ -229,8 +232,11 @@ private fun GuideOverlay(frame: FrameResult?, state: CaptureState, paperAspect: 
             size = Size(gw, gh), style = Stroke(2f))
 
         val corners = f.corners ?: return@Canvas
-        val color = if (state is CaptureState.Steady || state == CaptureState.Fire) Color(0xFF97C459) else Color(0xFFEF9F27)
+        val steady = state is CaptureState.Steady || state == CaptureState.Fire
+        val color = if (steady) marks.steady else marks.coaching
+        // For color-blind users the outline also changes form: dashed while coaching, solid once steady.
+        val dashes = if (marks.halo && !steady) PathEffect.dashPathEffect(floatArrayOf(24f, 16f)) else null
         val pts = corners.map { Offset(ox + it.x.toFloat() * scale, oy + it.y.toFloat() * scale) }
-        for (i in 0 until 4) drawLine(color, pts[i], pts[(i + 1) % 4], strokeWidth = 6f)
+        for (i in 0 until 4) drawLine(color, pts[i], pts[(i + 1) % 4], strokeWidth = 6f, pathEffect = dashes)
     }
 }

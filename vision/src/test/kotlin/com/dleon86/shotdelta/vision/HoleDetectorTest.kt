@@ -73,9 +73,28 @@ class HoleDetectorTest {
             matchWithin(found.map { it.centerMm }, p.holes, toleranceMm = 2.54)
         }
         println("Session 002 hole detection per pair: $results")
-        // Measured baseline: 14 of 30 with the first detector, 25 of 30 with the current one.
-        assertTrue("$results", results.sumOf { it.matched } >= 25)
+        // Measured baseline: 14 of 30 with the first detector, 25 of 30 with Lab color change, 26 of 30
+        // once the edge margin stopped edge noise taking a shot-count slot.
+        assertTrue("$results", results.sumOf { it.matched } >= 26)
         assertTrue("$results", results.all { it.falsePositives <= 2 })
+    }
+
+    /**
+     * The same session two days later, in warmer light. The old paper detection cut the top of the
+     * sheet off these photos, so alignment smeared their top edge, and the pins and hanging hole
+     * showed up as "holes" that pushed real ones out of the top 5.
+     */
+    @Test fun ignoresPinsHangingHoleAndSmearAtTheTopEdge() {
+        val dir = java.io.File(System.getProperty("shots002Dir")!!)
+        val images = (6..10).associateWith { org.opencv.imgcodecs.Imgcodecs.imread(java.io.File(dir, "aligned_$it.jpg").absolutePath) }
+        val found = reference("shots002_day2_reference.json").map { p ->
+            p to HoleDetector.detectNew(images[p.from]!!, images[p.to]!!, expected = 5, caliberMm = 4.5).map { it.centerMm }
+        }
+        val results = found.map { (p, holes) -> matchWithin(holes, p.holes, toleranceMm = 2.54) }
+        println("Session 002 day 2 hole detection per pair: $results")
+        assertEquals("near the top edge", emptyList<Vec2>(), found.flatMap { it.second }.filter { it.y < 20.0 })
+        // Measured baseline: 12 of 20 before the edge margin, 15 of 20 with it.
+        assertTrue("$results", results.sumOf { it.matched } >= 15)
     }
 
     @Test fun identicalImagesHaveNoNewHoles() {

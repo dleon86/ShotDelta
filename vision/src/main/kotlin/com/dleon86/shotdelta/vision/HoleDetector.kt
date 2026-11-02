@@ -24,7 +24,10 @@ object HoleDetector {
     /** How much darkening counts next to the color shift. Tuned on shots/001 and shots/002. */
     private const val DARKENING_WEIGHT = 0.5
     private const val BACKGROUND_SIGMA_MM = 15.0
-    private const val EDGE_MARGIN_MM = 8.0
+    // Nothing near the paper's edge counts. The pins and the BC-27's hanging hole (14 mm down) live
+    // there and change between photos with the light. A stray real shot out there is one tap to add,
+    // while a false one also pushes a real hole out of the shots-fired limit.
+    private const val EDGE_MARGIN_MM = 20.0
 
     fun detectNew(previous: Mat, current: Mat, expected: Int, caliberMm: Double): List<HoleCandidate> {
         val diff = holeSignal(previous, current)

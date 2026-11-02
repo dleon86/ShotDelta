@@ -1,15 +1,19 @@
 package com.dleon86.shotdelta.ui.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,6 +27,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val settings = appContainer().settings
     val scope = rememberCoroutineScope()
     val units by settings.unitSystem.collectAsStateWithLifecycle(UnitSystem.IMPERIAL)
+    val colorblind by settings.colorblind.collectAsStateWithLifecycle(false)
 
     ScreenScaffold(title = "Settings", onBack = onBack) { padding ->
         Column(Modifier.padding(padding).padding(16.dp)) {
@@ -37,6 +42,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                     ) { Text(if (system == UnitSystem.IMPERIAL) "Imperial (in, yd)" else "Metric (mm, m)") }
                 }
             }
+
+            Row(Modifier.fillMaxWidth().padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Colorblind-friendly colors", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Switch(colorblind, { scope.launch { settings.setColorblind(it) } })
+            }
+            Text("Uses colors that stay distinct with any common color blindness, and gives each group its own marker shape.",
+                style = MaterialTheme.typography.bodySmall)
         }
     }
 }

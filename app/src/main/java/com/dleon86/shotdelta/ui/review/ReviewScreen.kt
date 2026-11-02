@@ -79,7 +79,8 @@ import com.dleon86.shotdelta.ui.session.describeSpread
 import com.dleon86.shotdelta.ui.session.drawAim
 import com.dleon86.shotdelta.ui.session.stats
 import com.dleon86.shotdelta.ui.shotDeltaApp
-import com.dleon86.shotdelta.ui.theme.groupColor
+import com.dleon86.shotdelta.ui.theme.LocalMarks
+import com.dleon86.shotdelta.ui.theme.drawHoleMark
 import kotlinx.coroutines.launch
 
 /** Pick areas are measured on screen so they stay finger-sized at any zoom, but never under 6 mm of paper. */
@@ -210,7 +211,7 @@ fun ReviewScreen(photoId: Long, onDone: () -> Unit, onOpen: (photoId: Long) -> U
                 version = reloads,
                 target = target,
                 myHoles = mine?.holes.orEmpty(),
-                myColor = mine?.let { groupColor(it.group.index) } ?: Color.White,
+                myGroupIndex = mine?.group?.index ?: 1,
                 otherHoles = earlier.flatMap { it.holes },
                 aim = mine?.let { Vec2(it.group.aimX, it.group.aimY) },
                 aimMode = settingAim,
@@ -277,7 +278,7 @@ private fun HoleEditorImage(
     version: Int,
     target: com.dleon86.shotdelta.domain.TargetGeometry,
     myHoles: List<Hole>,
-    myColor: Color,
+    myGroupIndex: Int,
     otherHoles: List<Hole>,
     aim: Vec2?,
     aimMode: Boolean,
@@ -287,6 +288,7 @@ private fun HoleEditorImage(
     onMove: (Long, Vec2) -> Unit,
     onAim: (Vec2) -> Unit,
 ) {
+    val editorMarks = LocalMarks.current
     val bitmap by rememberBitmap(imagePath, version = version)
     var drag by remember { mutableStateOf<Pair<Long, Vec2>?>(null) } // hole id and its live position
     var finger by remember { mutableStateOf<Offset?>(null) }
@@ -366,12 +368,13 @@ private fun HoleEditorImage(
             ) {
                 val map = TargetMapper(size.width / target.widthMm.toFloat())
                 val line = 1f / zoom // stroke widths stay the same on screen at any zoom
+                val marks = editorMarks
                 otherHoles.forEach { h -> drawCircle(Color.White.copy(alpha = 0.5f), map.mm(2.5), map.toScreen(Vec2(h.xMm, h.yMm)), style = Stroke(2f * line)) }
-                aim?.let { drawAim(map, it, if (aimMode) Color.Yellow else Color.Red) }
+                aim?.let { drawAim(map, it, if (aimMode) marks.aimSetting else marks.aim, marks.halo) }
                 myHoles.forEach { h ->
                     val pos = if (drag?.first == h.id) drag!!.second else Vec2(h.xMm, h.yMm)
-                    val color = if (h.id == selected) Color.Yellow else myColor
-                    drawCircle(color, map.mm(3.5), map.toScreen(pos), style = Stroke((if (h.id == selected) 6f else 4f) * line))
+                    val color = if (h.id == selected) marks.selected else marks.groupColor(myGroupIndex)
+                    drawHoleMark(map.toScreen(pos), map.mm(3.5), marks.groupShape(myGroupIndex), color, (if (h.id == selected) 6f else 4f) * line, marks.halo)
                     if (h.flyer) drawLine(color, map.toScreen(pos - Vec2(3.5, 3.5)), map.toScreen(pos + Vec2(3.5, 3.5)), strokeWidth = 3f * line)
                 }
 
