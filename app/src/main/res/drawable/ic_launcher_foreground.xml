@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A delta-shaped hole punched through the paper, with the wood backstop showing through.
+     Everything stays inside the 66 dp circle launchers never crop. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#C4823F"
+        android:pathData="M54,31.5 L75.5,69 L32.5,69 Z" />
+    <group>
+        <clip-path android:pathData="M54,31.5 L75.5,69 L32.5,69 Z" />
+        <path
+            android:pathData="M28,44 C40,41 66,47 80,43"
+            android:strokeColor="#8F5A26"
+            android:strokeWidth="1.8" />
+        <path
+            android:pathData="M28,53 C42,50 64,56 80,52"
+            android:strokeColor="#8F5A26"
+            android:strokeWidth="1.8" />
+        <path
+            android:pathData="M28,62 C44,59 62,65 80,61"
+            android:strokeColor="#8F5A26"
+            android:strokeWidth="1.8" />
+    </group>
+    <path
+        android:pathData="M54,31.5 L75.5,69 L32.5,69 Z"
+        android:strokeColor="#0E2F5C"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.6" />
+</vector>

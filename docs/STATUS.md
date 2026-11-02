@@ -35,6 +35,8 @@ What version 1 does:
 
 Hole detection finds 21 of 24 holes on `shots/001`, 26 of 30 on `shots/002` (the owner's first real session), and 15 of 20 on that session's second day, whose saved images still carry the old smear. Replaying that day's originals through today's pipeline found about 17 of 20, with nothing near the top edge. Hand editing covers the rest.
 
+The app icon is the punched delta: an adaptive icon (`res/mipmap-anydpi-v26/ic_launcher.xml`) with a single-color layer for themed home screens.
+
 ### Paper detection in changing light (2026-11-02)
 
 The pale margin's blue-minus-red value moves with the light, and in warm daylight it sat right on the old fixed cutoff of 80. The outline then shrank to the silhouette (the trapezoid across the head) or trimmed the sheet's top strip. A trimmed photo makes alignment stretch its edge pixels to fill the gap, which is where the top-edge smear and false holes came from. `PaperDetector` now tries several cutoffs, and a looser one wins only if its outline is sheet-shaped and at least 3% bigger. Older photos gain at most 2.4%, so they keep their old corners. `HoleDetector` also ignores the outer 20 mm of the sheet.
@@ -45,7 +47,7 @@ Photos already in a session keep their saved corners and images unless they're r
 ## Known rough edges (deferred)
 
 - **Detection:** it still misses about 1 hole per group of 5.
-- **Auto-capture:** the paper fix was tested on saved photos and one live screenshot, and hasn't been confirmed at the range. Watch for the outline flickering between cutoffs, which would restart the steady timer.
+- **Auto-capture stutter (look into later):** better since the paper fix, but on the first attempt of a range test (reported 2026-11-02 or later) the progress wheel reached about 4 or 5 o'clock roughly a dozen times and restarted before the photo finally took. That's about 300-400 ms of the 800 ms hold. Not diagnosed. First suspect: the outline flipping between paper cutoffs, or normal jitter, moving a corner past the steady tolerance (1.5% of the frame diagonal), which restarts the timer. To check: log the chosen cutoff and corner movement per frame during a live capture.
 - **Alignment fill:** alignment still fills gaps by stretching edge pixels, so hand-placed corners that trim the sheet can still smear. The 20 mm margin hides most of that.
 - **Dial dialogs:** they assume 10 clicks per turn. When the dial is off by exactly half a turn, the app guesses a direction instead of asking.
 - **Camera permission:** if it's permanently denied, the app doesn't link to Settings.
