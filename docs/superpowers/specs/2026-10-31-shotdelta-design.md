@@ -143,9 +143,10 @@ Across groups and sessions:
 - **Flyer marking**: tap a hole to mark it as a shooter error.
 - **Weather**: automatically log wind and temperature for the session from location, when available. Optional and offline-tolerant.
 - **Gun maintenance**: shots fired per gun (from group shot counts), with a configurable cleaning or lube reminder.
-- **Session replay and sharing**: time-lapse of the sheet filling up group by group, and a shareable summary image.
+- **Replay gallery** (owner asked for it next, after version 1): for each session, its photos with every variable annotated on them (shooter, date and time, gun, ammo, distance, aim point, dial readings, shot count, group stats), and a **replay**: a slide show that steps through the session group by group as the sheet fills up.
+- **Sharing**: a shareable summary image of a session.
 - **Achievements**: e.g. first X, tightest group, sessions in a row. The builder proposes an initial set.
-- **Gallery**: browse all photos by session.
+- **Gallery**: browse all photos by session (the replay gallery above is its first form).
 - **Shoot from the bench**: try capturing from the shooting position with the Pixel's 5× telephoto (backyard distances are roughly 10 yards). Needs a feasibility check: can .177/.22 holes be found reliably at that range? If yes, the capture flow should support it.
 - **Printable targets** (owner is enthusiastic): the app generates PDF targets with exact ring geometry and **ArUco markers** at the corners for robust alignment and scale, with optional multiple aim points per sheet. They print on the owner's Brother MFC-9970CDW (letter and legal; larger targets tile across pages). Hand-drawn targets could later follow a standard layout with fiducials.
 - **More target types**: data-defined, as above.
@@ -161,10 +162,12 @@ The owner wants to share the app eventually with family who shoot real firearms 
 ## Phasing (my call; the owner wants all features eventually)
 
 1. **Core loop, usable 2026-11-01**: guns, ammo, shooters, BC-27 target type; new and continued sessions; CameraX capture with guides and auto-capture; alignment and new-hole detection with review and hole editing; aim point per group; groups with per-group settings; scope click tracking with dial readings and zero; group stats; imperial and metric units; notes; active-session overlay.
-2. **Calibration intelligence**: direction and click-size learning, sight suggestions, flyer marking, ammo shootout, progress charts.
+2. **Version 2: replay gallery first** (owner's request), then calibration intelligence: direction and click-size learning, sight suggestions, ammo shootout, progress charts.
 3. **Printable ArUco targets** and additional target types.
-4. **Extras**: weather, maintenance counter, gallery, replay and sharing, achievements, telephoto bench capture, export and import.
+4. **Extras**: weather, maintenance counter, sharing, achievements, telephoto bench capture, export and import.
 5. **Firearms and ballistics**, as above.
+
+Version 1 (phase 1, shipped 2026-10-31) also gained, from the owner's first range sessions: deleting photos, groups and sessions; per-group editing of shot count, distance and aim point; pinch zoom and previous/next in review; flyer marking; and each gun's dial numbering direction.
 
 The builder may reorder within phases. Phase 1 must be installed on the owner's phone and usable at the backstop by 2026-11-01. Automatic hole detection will likely be imperfect at first. That is acceptable because hole editing is the safety net, so editing must be solid before detection is polished. If something in phase 1 has to slip, the order of priority is: capture and straightening, hole editing, groups and sight tracking, automatic detection quality, then polish of the capture guides.
 

@@ -2,6 +2,8 @@
 
 Native Android app (Kotlin) for logging air-gun target practice and calibrating a scope. Photograph the target, shoot a few rounds, photograph again. The app lines the photos up, finds the new holes, and records each batch as a group, together with its gun, ammo, distance, shooter, aim point, and scope click settings.
 
+**Where things stand:** `docs/STATUS.md` (what version 1 does, known rough edges, the version 2 plan). Keep it current when a version ships.
+
 **Design spec (source of truth):** `docs/superpowers/specs/2026-10-31-shotdelta-design.md`. Read it before making product decisions. If a change contradicts it, update the spec in the same change.
 
 ## Owner and how they work
@@ -10,6 +12,21 @@ Native Android app (Kotlin) for logging air-gun target practice and calibrating 
 - Wants to learn native Android by **reading the finished code**, not by writing it. Build features end to end. Don't leave TODOs for the owner to fill in. Keep the code idiomatic and easy to follow. Add short comments where Android, CameraX, or OpenCV behavior isn't obvious.
 - Wants working software fast: something to try at the backstop, then iterate.
 - Develops on Windows 11 (PowerShell plus Git Bash). Installs to the phone from Android Studio over USB or Wi-Fi debugging.
+
+## Build and test
+
+From Git Bash (the system Java is 11; Gradle needs Android Studio's bundled JDK):
+
+```bash
+export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
+./gradlew :domain:test :vision:test :app:testDebugUnitTest   # all tests (vision tests use shots/001)
+./gradlew :app:installDebug                                   # install on the connected Pixel
+```
+
+- `vision` tests write debug images (straightened photos, detected holes) to `vision/build/debug/`.
+- `app` unit tests run under Robolectric with `@Config(application = Application::class)`, because `ShotDeltaApp` loads Android OpenCV natives that don't exist on the JVM. Desktop OpenCV (openpnp) stands in.
+- Hole detection's baselines (`HoleDetectorTest`): 21 of 24 holes on `shots/001`, 26 of 30 on `shots/002`, 15 of 20 on its second day. Raise them when detection improves; never lower them silently.
+- Room migrations: bump the version, add an `AutoMigration` (or a manual one), and cover it in `MigrationTest`. The owner's real sessions live on the phone, so never use a destructive fallback.
 
 ## Stack
 
@@ -28,6 +45,8 @@ Native Android app (Kotlin) for logging air-gun target practice and calibrating 
 ## Test data
 
 `shots/001/` holds 6 real photos of one BC-27 target (12"×18") from one session: a fresh baseline, then 5 shots between each later photo. Use these for image pipeline tests, run off-device where practical. The paper curls and shifts between photos, and the holes are low-contrast on dark blue. Those are the real conditions the pipeline must handle.
+
+`shots/002/` is the first real session from the app (19 yd, 6 groups of 5): the app's own straightened, aligned images, with the owner's hand-checked holes in `vision/src/test/resources/shots002_reference.json`. It tests the hole detector alone. `aligned_7..10` are the same session two days later in warmer light (`shots002_day2_reference.json`), and `photo_N_small.jpg` and `live_frame_warm_light.png` are the matching camera views for `PaperDetectorTest`. To add another session, pull `files/sessions/<id>` and `databases/` from the phone with `adb exec-out run-as com.dleon86.shotdelta tar cf - ...` and export the non-deleted holes per group.
 
 ## Repo
 
