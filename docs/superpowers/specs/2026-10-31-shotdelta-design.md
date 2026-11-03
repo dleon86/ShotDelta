@@ -143,12 +143,12 @@ Across groups and sessions:
 - **Flyer marking**: tap a hole to mark it as a shooter error.
 - **Weather**: automatically log wind and temperature for the session from location, when available. Optional and offline-tolerant.
 - **Gun maintenance**: shots fired per gun (from group shot counts), with a configurable cleaning or lube reminder.
-- **Replay gallery** (owner asked for it next, after version 1): for each session, its photos with every variable annotated on them (shooter, date and time, gun, ammo, distance, aim point, dial readings, shot count, group stats), and a **replay**: a slide show that steps through the session group by group as the sheet fills up.
+- **Replay gallery** (owner asked for it after version 1): for each session, its photos with every variable annotated on them (shooter, date and time, gun, ammo, distance, aim point, dial readings, shot count, group stats), and a **replay**: a slide show that steps through the session group by group as the sheet fills up.
 - **Sharing**: a shareable summary image of a session.
 - **Achievements**: e.g. first X, tightest group, sessions in a row. The builder proposes an initial set.
 - **Gallery**: browse all photos by session (the replay gallery above is its first form).
 - **Shoot from the bench**: try capturing from the shooting position with the Pixel's 5× telephoto (backyard distances are roughly 10 yards). Needs a feasibility check: can .177/.22 holes be found reliably at that range? If yes, the capture flow should support it.
-- **Printable targets** (owner is enthusiastic): the app generates PDF targets with exact ring geometry and **ArUco markers** at the corners for robust alignment and scale, with optional multiple aim points per sheet. They print on the owner's Brother MFC-9970CDW (letter and legal; larger targets tile across pages). Hand-drawn targets could later follow a standard layout with fiducials.
+- **Printable targets** (owner is enthusiastic): the app generates PDF targets with exact ring geometry and **ArUco markers** at the corners for robust alignment and scale, with optional multiple aim points per sheet. They print on the owner's Brother MFC-9970CDW (letter and legal; larger targets tile across pages), and testers need A4 as well as letter, plus a printed check for printers that scale pages. Hand-drawn targets could later follow a standard layout with fiducials.
 - **More target types**: data-defined, as above.
 - **Export and backup**: export a session or everything (data + photos) to a file the user can save to Drive or elsewhere. Import that file back.
 
@@ -162,9 +162,9 @@ The owner wants to share the app eventually with family who shoot real firearms 
 ## Phasing (my call; the owner wants all features eventually)
 
 1. **Core loop, usable 2026-11-01**: guns, ammo, shooters, BC-27 target type; new and continued sessions; CameraX capture with guides and auto-capture; alignment and new-hole detection with review and hole editing; aim point per group; groups with per-group settings; scope click tracking with dial readings and zero; group stats; imperial and metric units; notes; active-session overlay.
-2. **Version 2: replay gallery first** (owner's request), then calibration intelligence: direction and click-size learning, sight suggestions, ammo shootout, progress charts.
-3. **Printable ArUco targets** and additional target types.
-4. **Extras**: weather, maintenance counter, sharing, achievements, telephoto bench capture, export and import.
+2. **Tester fixes (v1.x)**: the auto-capture stutter, a neutral default gun, and export and import.
+3. **Version 2: printable ArUco targets first** (reordered 2026-11-02; they replace color-based paper finding), then sight profiles shaped by tester answers, the replay gallery, your own targets (import, plus marker stickers for store-bought targets), and calibration intelligence: direction and click-size learning, sight suggestions, ammo shootout, progress charts.
+4. **Extras**: weather, maintenance counter, sharing, achievements, telephoto bench capture.
 5. **Firearms and ballistics**, as above.
 
 Version 1 (phase 1, shipped 2026-10-31) also gained, from the owner's first range sessions: deleting photos, groups and sessions; per-group editing of shot count, distance and aim point; pinch zoom and previous/next in review; flyer marking; and each gun's dial numbering direction.
