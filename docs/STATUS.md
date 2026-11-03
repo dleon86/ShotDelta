@@ -59,20 +59,37 @@ Photos already in a session keep their saved corners and images unless they're r
 - **Capture screen:** it assumes the BC-27 target.
 - **Previous/Next:** in the first on-device check, two taps of Next once ended on the home screen. It couldn't be reproduced in three later tries.
 
-## Version 2: planned
+## Next: planned
 
-In order (see "Phasing" in the spec):
+Reordered on 2026-11-02, once testers were in view (see "Phasing" in the spec). Printable targets moved up because they replace guessing where the paper is from its color, the cause of the warm-light bugs.
 
-1. **Replay gallery** (the owner asked for this first):
+1. **Tester fixes (v1.x):**
+   - the auto-capture stutter (see "Known rough edges")
+   - a neutral default gun in place of the owner's rifle
+   - data export, since uninstalling currently loses everything
+2. **Printable targets (the center of v2):**
+   - generated sheets with ArUco markers for exact corners and scale, in Letter and A4
+   - light paper colors, so holes darken clearly
+   - a printed check, such as a square to measure, to catch printers scaling with "fit to page"
+   - removing what assumes BC-27: the capture screen, blue-based paper detection, and the built-in target list
+3. **Sight profiles**, shaped by tester answers:
+   - clicks per turn and click value per scope, in place of the assumed 10 clicks per turn
+   - sights with no numbered dial or no clicks, such as iron sights
+4. **Replay gallery** (the owner asked for this; it doesn't depend on the others, so it can move up):
    - a gallery of each session's photos, annotated with every variable: shooter, date and time, gun, ammo, distance, aim point, dial readings, shot count and group stats
    - a **replay**: a slide show that steps through the session group by group as the sheet fills up
-2. **Calibration intelligence:**
+5. **Your own targets:**
+   - import: photograph a blank target, place its corners, enter its size, and tap the aim point (scoring rings can wait, since spread and offset don't need them)
+   - marker stickers: print markers to stick around a store-bought target, giving it the same reliable corners as long as they don't move between photos
+6. **Calibration intelligence** (last, because it needs real data across guns and sights):
    - learn which way and how far a click moves the group, for each gun and distance
    - suggest scope adjustments
    - ammo shootout
    - progress charts
 
-After that come printable ArUco targets and more target types (phase 3), then the extras (phase 4), and later firearms and ballistics (phase 5).
+After that come the extras, then firearms and ballistics.
+
+**Waiting on testers:** the sights they use and whether they have printers. Few printers would move item 5 ahead of item 2's later polish, and iron sights would change the design of item 3.
 
 ## Getting test data off the phone
 
