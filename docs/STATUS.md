@@ -6,7 +6,8 @@ _Last updated 2026-11-02._
 
 Phase 1 of the [design spec](superpowers/specs/2026-10-31-shotdelta-design.md) is finished, installed on the owner's Pixel 10 Pro XL, and used at the backstop: six groups of five at 19 yd, with the scope tuned in.
 
-- **Branch:** all of version 1 is on `phase1`, pushed to GitHub. **It is not merged into `main` yet**, so merge it before starting version 2.
+- **Branch:** version 1 is merged into `main` (2026-11-02).
+- **Sharing:** version 1.0.0 goes out as a signed release APK with the manual. See "Share with testers" in the README.
 - **Tests:** 63, all passing (`domain`, `vision`, `app`). See "Build and test" in `CLAUDE.md`.
 - **Database:** version 2. The owner's real sessions are on the phone, so every schema change needs a migration and a `MigrationTest`.
 
