@@ -32,7 +32,7 @@ The owner, who is new to shooting. Currently shoots a **Benjamin Trail NP Mark I
 - No cloud accounts, sync, or server.
 - No iOS or web version.
 - Not a ballistics calculator, for now. See "Later: firearms and ballistics".
-- No real-time detection while shooting. Analysis happens per photo.
+- No real-time detection in normal capture, where analysis happens per photo. Scope mode is the exception: see the [scope mode design](2026-12-15-scope-mode-design.md).
 
 ## Anti-goals (failure even if it "works")
 
@@ -150,6 +150,12 @@ Across groups and sessions:
 - **Shoot from the bench**: try capturing from the shooting position with the Pixel's 5× telephoto (backyard distances are roughly 10 yards). Needs a feasibility check: can .177/.22 holes be found reliably at that range? If yes, the capture flow should support it.
 - **Printable targets** (owner is enthusiastic): the app generates PDF targets with exact ring geometry and **ArUco markers** at the corners for robust alignment and scale, with optional multiple aim points per sheet. They print on the owner's Brother MFC-9970CDW (letter and legal; larger targets tile across pages), and testers need A4 as well as letter, plus a printed check for printers that scale pages. Hand-drawn targets could later follow a standard layout with fiducials.
 - **More target types**: data-defined, as above.
+- **Scope mode** (owner's uncle, 2026-12-06): 100 yd shooters watch the target through a tripod spotting scope with a phone adapter (the owner tests with an SVBONY SV28 25-75x 100 mm). The phone looks through the eyepiece and records new hits shot by shot or in batches, with a manual trigger first, then live watching and a sound trigger. A group can take many captures, and each hole records its shot number and time. Moving the frame must not lose holes, and holes can be dragged into place by hand.
+- **Shoot-N-C 12" target** (Birchwood Casey, the uncle's target): hits show as bright yellow-green rings on black, and the sheet has a fluorescent border. Supporting it needs data-defined targets that say how to find the sheet and how hits look.
+- **Newest-first order**: a toggle for the order of groups in a session.
+- **Heatmaps**: per group, per session, or across sessions, in a color scale that works for color blindness.
+- **Timed drills**: par times, time to first shot, split times and score vs. time, using shot times from scope mode.
+- **iPhone build**: later. The owner has an iPad for testing but no iPhone, and building needs a Mac.
 - **Export and backup**: export a session or everything (data + photos) to a file the user can save to Drive or elsewhere. Import that file back.
 
 ## Later: firearms and ballistics
@@ -162,8 +168,8 @@ The owner wants to share the app eventually with family who shoot real firearms 
 ## Phasing (my call; the owner wants all features eventually)
 
 1. **Core loop, usable 2026-11-01**: guns, ammo, shooters, BC-27 target type; new and continued sessions; CameraX capture with guides and auto-capture; alignment and new-hole detection with review and hole editing; aim point per group; groups with per-group settings; scope click tracking with dial readings and zero; group stats; imperial and metric units; notes; active-session overlay.
-2. **Tester fixes (v1.x)**: the auto-capture stutter, a neutral default gun, and export and import.
-3. **Version 2: printable ArUco targets first** (reordered 2026-11-02; they replace color-based paper finding), then sight profiles shaped by tester answers, the replay gallery, your own targets (import, plus marker stickers for store-bought targets), and calibration intelligence: direction and click-size learning, sight suggestions, ammo shootout, progress charts.
+2. **Tester fixes (v1.x)**: the auto-capture stutter, a neutral default gun, export and import, and a newest-first toggle for groups.
+3. **Version 2: the Shoot-N-C target and scope mode first** (reordered 2026-12-06 after the uncle's feedback): data-defined targets with the Shoot-N-C 12", then scope mode with a manual trigger, then live watch and sound trigger, heatmaps and timed drills. After those: sight profiles shaped by tester answers, the replay gallery, printable ArUco targets (first in the 2026-11-02 order), your own targets (import, plus marker stickers for store-bought targets), and calibration intelligence: direction and click-size learning, sight suggestions, ammo shootout, progress charts. An iPhone build closes version 2.
 4. **Extras**: weather, maintenance counter, sharing, achievements, telephoto bench capture.
 5. **Firearms and ballistics**, as above.
 

@@ -11,3 +11,7 @@ captures/
 shots/*.zip
 keystore.properties
 dist/
+
+# Originals with GPS locations, or too big. shots/003 has shrunken copies without metadata.
+shots/shotdelta-scope-pics-1/
+shots/shootnc-clean/

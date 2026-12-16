@@ -2,21 +2,22 @@ package com.dleon86.shotdelta.ui.capture
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.util.Log
 import android.view.HapticFeedbackConstants
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
-import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
-import androidx.camera.core.Preview
-import androidx.camera.core.resolutionselector.AspectRatioStrategy
-import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,9 +36,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Camera
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,19 +51,27 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dleon86.shotdelta.data.Session
 import com.dleon86.shotdelta.domain.AutoCaptureController
 import com.dleon86.shotdelta.domain.CaptureState
+import com.dleon86.shotdelta.domain.TargetLook
 import com.dleon86.shotdelta.domain.Targets
+import com.dleon86.shotdelta.domain.choose
+import com.dleon86.shotdelta.domain.tiltText
 import com.dleon86.shotdelta.process.ProcessResult
 import com.dleon86.shotdelta.ui.appContainer
 import com.dleon86.shotdelta.ui.shotDeltaApp
 import com.dleon86.shotdelta.ui.theme.LocalMarks
+import com.dleon86.shotdelta.vision.visionFor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,6 +81,13 @@ import java.util.concurrent.Executors
  * Camera screen. While the sheet is in view the app outlines it and coaches framing; once it's
  * framed well and held still for under a second, the photo takes itself. Then the photo is
  * processed and the user lands on the review screen (or back on the session for a baseline).
+ *
+ * A Shoot-N-C is usually seen through a scope, where the phone is clamped and the sheet stays small.
+ * So for that target there's no framing advice and no automatic photo: just the outline, how far the
+ * picture is tilted, and the shutter button.
+ *
+ * The camera stays on the one lens the user picked. Tapping the picture sets focus and exposure for
+ * that spot, and the lock holds both, which a spotting scope's dark surround would otherwise upset.
  */
 @Composable
 fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoId: Long) -> Unit) {
@@ -92,17 +112,28 @@ fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoI
         return
     }
 
-    val target = Targets.BC27_12x18
+    val session by produceState<Session?>(null, sessionId) { value = container.repository.getSession(sessionId) }
+    val target = Targets.byId((session ?: return).targetId)
+    val takesItself = target.look == TargetLook.BLUE_SILHOUETTE
     val controller = remember { AutoCaptureController(targetAspect = target.heightMm / target.widthMm) }
     var frame by remember { mutableStateOf<FrameResult?>(null) }
     var state by remember { mutableStateOf<CaptureState>(CaptureState.NoPaper) }
     var processing by remember { mutableStateOf(false) }
-    val imageCapture = remember {
-        ImageCapture.Builder()
-            .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-            .setResolutionSelector(fourByThree())
-            .build()
-    }
+    val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
+
+    val scope = rememberCoroutineScope()
+    val lenses = remember { backLenses(context) }
+    // Null until the saved choice has loaded, so the camera doesn't open on one lens and jump to another.
+    val lensKind by remember(target) { container.settings.lensKind(target.id) }.collectAsStateWithLifecycle(null)
+    var lensRefused by remember { mutableStateOf(false) }
+    val lens = if (lensRefused) null else lensKind?.let { lenses.choose(it) }
+    // Auto-capture calls takePhoto from a callback set up once, which would otherwise see the first lens's streams forever.
+    val useCases = remember(lens) { LensUseCases(context, lens) }
+    val currentUseCases by rememberUpdatedState(useCases)
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    var focusSet by remember { mutableStateOf(false) }
+    var locked by remember { mutableStateOf(false) }
+
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
 
     fun takePhoto() {
@@ -110,13 +141,19 @@ fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoI
         processing = true
         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         val file = container.photoStore.newOriginalFile(sessionId)
-        imageCapture.takePicture(
+        val usedLens = currentUseCases.lens
+        currentUseCases.imageCapture.takePicture(
             ImageCapture.OutputFileOptions.Builder(file).build(),
             ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                     // Processing runs in the app scope so it finishes even if this screen goes away.
                     app.appScope.launch {
+                        if (usedLens != null && withContext(Dispatchers.IO) { takenWithAnotherLens(file, usedLens) }) {
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(app, "The phone switched lenses for this photo", Toast.LENGTH_LONG).show()
+                            }
+                        }
                         val photo = container.repository.addPhoto(sessionId, file.absolutePath)
                         val result = container.processPhoto(photo.id, next = container.nextGroups[sessionId])
                         withContext(Dispatchers.Main) {
@@ -136,54 +173,81 @@ fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoI
     // Leaving mid-processing would let the result navigate from the wrong screen; it only takes a few seconds.
     BackHandler(enabled = processing) {}
 
-    val analysis = remember {
-        ImageAnalysis.Builder()
-            .setResolutionSelector(fourByThree())
-            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
-            .build()
+    DisposableEffect(Unit) { onDispose { analysisExecutor.shutdown() } }
+    DisposableEffect(useCases) {
+        useCases.preview.surfaceProvider = previewView.surfaceProvider
+        useCases.analysis.setAnalyzer(analysisExecutor, PaperAnalyzer(visionFor(target)) { r ->
+            val s = if (takesItself) controller.onFrame(r.corners, r.width, r.height, r.timeMs) else CaptureState.NoPaper
+            ContextCompat.getMainExecutor(context).execute {
+                frame = r
+                if (!processing) {
+                    state = s
+                    if (s == CaptureState.Fire) takePhoto()
+                }
+            }
+        })
+        onDispose { useCases.analysis.clearAnalyzer() }
     }
-    DisposableEffect(Unit) {
-        onDispose {
-            analysis.clearAnalyzer()
-            analysisExecutor.shutdown()
+
+    // Opens the camera, and reopens it whenever the lens changes. Preview, analysis and photos are
+    // bound together, so all three always come from the same lens.
+    LaunchedEffect(lensKind, useCases) {
+        if (lensKind == null) return@LaunchedEffect
+        val provider = ProcessCameraProvider.awaitInstance(context)
+        provider.unbindAll()
+        camera = null
+        focusSet = false
+        locked = false
+        try {
+            camera = provider.bindToLifecycle(
+                lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA,
+                useCases.preview, useCases.analysis, useCases.imageCapture,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (lens == null) throw e
+            // This phone lists the lens but won't open it. Setting this reruns the effect on the normal camera.
+            Log.w("ShotDelta", "Couldn't open ${lens.label}", e)
+            lensRefused = true
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                val previewView = PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FIT_CENTER }
-                val providerFuture = ProcessCameraProvider.getInstance(ctx)
-                providerFuture.addListener({
-                    val provider = providerFuture.get()
-                    val preview = Preview.Builder().setResolutionSelector(fourByThree()).build()
-                        .also { it.surfaceProvider = previewView.surfaceProvider }
-                    analysis.setAnalyzer(analysisExecutor, PaperAnalyzer { r ->
-                        val s = controller.onFrame(r.corners, r.width, r.height, r.timeMs)
-                        ContextCompat.getMainExecutor(ctx).execute {
-                            frame = r
-                            if (!processing) {
-                                state = s
-                                if (s == CaptureState.Fire) takePhoto()
-                            }
-                        }
-                    })
-                    provider.unbindAll()
-                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis, imageCapture)
-                }, ContextCompat.getMainExecutor(ctx))
-                previewView
-            },
-        )
+    fun focusAt(x: Float, y: Float, onDone: () -> Unit = {}) {
+        val target = camera ?: return
+        focusSet = true
+        target.focusAt(previewView.meteringPointFactory.createPoint(x, y), context) {
+            if (camera === target) onDone() // ignore a late answer from a lens we've since left
+        }
+    }
 
-        GuideOverlay(frame, state, target.widthMm / target.heightMm)
+    fun setLock(on: Boolean) {
+        val target = camera ?: return
+        when {
+            !on -> { target.releaseHold(); focusSet = false; locked = false }
+            focusSet -> { target.holdExposure(); locked = true }
+            // Nothing tapped yet: set up for the middle of the picture first.
+            else -> focusAt(previewView.width / 2f, previewView.height / 2f) { target.holdExposure(); locked = true }
+        }
+    }
 
-        val hint = when (val s = state) {
-            CaptureState.NoPaper -> "Point at the target"
-            is CaptureState.Hint -> s.text
-            is CaptureState.Steady -> "Hold steady…"
-            CaptureState.Fire -> "Got it"
+    Box(
+        Modifier.fillMaxSize().background(Color.Black)
+            .pointerInput(Unit) { detectTapGestures { if (!locked && !processing) focusAt(it.x, it.y) } },
+    ) {
+        AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+
+        val corners = frame?.corners
+        val steady = if (takesItself) state is CaptureState.Steady || state == CaptureState.Fire else corners != null
+        GuideOverlay(frame, steady, guideAspect = if (takesItself) target.widthMm / target.heightMm else null)
+
+        val s = state
+        val hint = when {
+            !takesItself -> if (corners == null) "Looking for the target…" else "Target found. ${tiltText(corners)}"
+            s is CaptureState.Hint -> s.text
+            s is CaptureState.Steady -> "Hold steady…"
+            s == CaptureState.Fire -> "Got it"
+            else -> "Point at the target"
         }
         Text(
             if (processing) "Processing…" else hint,
@@ -192,6 +256,15 @@ fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoI
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp)
                 .background(Color.Black.copy(alpha = 0.6f), MaterialTheme.shapes.small).padding(horizontal = 12.dp, vertical = 6.dp),
         )
+
+        if (lensKind != null && !processing) {
+            CameraControls(
+                lenses, lens, locked,
+                onLens = { scope.launch { container.settings.setLensKind(target.id, it.kind) } },
+                onLock = { setLock(it) },
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 120.dp),
+            )
+        }
 
         Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp)) {
             if (processing) {
@@ -207,17 +280,13 @@ fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoI
     }
 }
 
-private fun fourByThree() = ResolutionSelector.Builder()
-    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-    .build()
-
 /**
- * Draws the detected sheet outline (one color while coaching, another while steady) and a white guide
- * box showing where the sheet should go. Frame coordinates are mapped the same way PreviewView's
+ * Draws the detected sheet outline (one color while coaching, another while [steady]) and, given its
+ * shape as [guideAspect], a white guide box showing where the sheet should go. Frame coordinates are mapped the same way PreviewView's
  * FIT_CENTER maps the camera image onto the screen.
  */
 @Composable
-private fun GuideOverlay(frame: FrameResult?, state: CaptureState, paperAspect: Double) {
+private fun GuideOverlay(frame: FrameResult?, steady: Boolean, guideAspect: Double?) {
     val marks = LocalMarks.current
     Canvas(Modifier.fillMaxSize()) {
         val f = frame ?: return@Canvas
@@ -226,13 +295,14 @@ private fun GuideOverlay(frame: FrameResult?, state: CaptureState, paperAspect: 
         val oy = (size.height - f.height * scale) / 2
 
         // Guide box: the sheet's shape, about 75% of the image height, centered.
-        val gh = f.height * scale * 0.75f
-        val gw = (gh * paperAspect).toFloat()
-        drawRect(Color.White.copy(alpha = 0.6f), topLeft = Offset((size.width - gw) / 2, (size.height - gh) / 2),
-            size = Size(gw, gh), style = Stroke(2f))
+        if (guideAspect != null) {
+            val gh = f.height * scale * 0.75f
+            val gw = (gh * guideAspect).toFloat()
+            drawRect(Color.White.copy(alpha = 0.6f), topLeft = Offset((size.width - gw) / 2, (size.height - gh) / 2),
+                size = Size(gw, gh), style = Stroke(2f))
+        }
 
         val corners = f.corners ?: return@Canvas
-        val steady = state is CaptureState.Steady || state == CaptureState.Fire
         val color = if (steady) marks.steady else marks.coaching
         // For color-blind users the outline also changes form: dashed while coaching, solid once steady.
         val dashes = if (marks.halo && !steady) PathEffect.dashPathEffect(floatArrayOf(24f, 16f)) else null

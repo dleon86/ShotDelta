@@ -25,6 +25,7 @@ dependencies {
 tasks.test {
     systemProperty("shotsDir", rootProject.file("shots/001").absolutePath)
     systemProperty("shots002Dir", rootProject.file("shots/002").absolutePath)
+    systemProperty("shots003Dir", rootProject.file("shots/003").absolutePath)
     systemProperty("debugDir", layout.buildDirectory.dir("debug").get().asFile.absolutePath)
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     maxHeapSize = "3g"

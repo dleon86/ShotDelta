@@ -52,6 +52,7 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("shotsDir", rootProject.file("shots/001").absolutePath)
+            it.systemProperty("shots003Dir", rootProject.file("shots/003").absolutePath)
             it.jvmArgs("--enable-native-access=ALL-UNNAMED")
             it.maxHeapSize = "3g"
         }

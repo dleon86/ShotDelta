@@ -10,6 +10,8 @@ import com.dleon86.shotdelta.data.Session
 import com.dleon86.shotdelta.data.ShotDeltaDatabase
 import com.dleon86.shotdelta.data.ShotRepository
 import com.dleon86.shotdelta.domain.Targets
+import com.dleon86.shotdelta.domain.Vec2
+import com.dleon86.shotdelta.vision.Quad
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -64,6 +66,34 @@ class ProcessPhotoTest {
         assertTrue("found ${result.found}", result.found >= 3)
         assertEquals(PhotoStatus.PROCESSED, repo.getPhoto(p1.id)!!.status)
         assertTrue(File(repo.getPhoto(p1.id)!!.rectifiedPath!!).exists())
+    }
+
+    private fun scopePhoto(n: Int) = File(System.getProperty("shots003Dir")!!, "scope_$n.jpg").absolutePath
+
+    private suspend fun shootNcSession() = repo.createSession(
+        Session(gunId = repo.saveGun(Gun(name = "Trail", caliberMm = 4.5)), targetId = Targets.SHOOT_N_C_12.id, distanceM = 37.5, startedAt = 0),
+    )
+
+    // Photo 5 has four new halos. All are kept even though only two shots were planned.
+    @Test fun shootNcSessionMarksNewHalos() = runTest {
+        val sessionId = shootNcSession()
+        val p0 = repo.addPhoto(sessionId, scopePhoto(4))
+        assertEquals(ProcessResult.Baseline(p0.id), process(p0.id))
+        val p1 = repo.addPhoto(sessionId, scopePhoto(5))
+        val next = five.copy(aim = Targets.SHOOT_N_C_12.aimPoint, shotsFired = 2)
+        assertEquals(4, (process(p1.id, next = next) as ProcessResult.NewGroup).found)
+        // Zooming the scope out isn't a hit.
+        val p2 = repo.addPhoto(sessionId, scopePhoto(7))
+        assertEquals(0, (process(p2.id, next = next) as ProcessResult.NewGroup).found)
+    }
+
+    @Test fun photoThatCannotBeLinedUpRecordsNoHits() = runTest {
+        val sessionId = shootNcSession()
+        process(repo.addPhoto(sessionId, scopePhoto(1)).id)
+        // Corners placed by hand on plain wood: nothing there matches the target.
+        val wood = repo.addPhoto(sessionId, resource("wood_only.jpg").absolutePath)
+        val corner = Quad(Vec2(10.0, 10.0), Vec2(300.0, 10.0), Vec2(300.0, 300.0), Vec2(10.0, 300.0))
+        assertEquals(0, (process(wood.id, manualQuad = corner, next = five) as ProcessResult.NewGroup).found)
     }
 
     @Test fun noPaperMarksPhotoFailed() = runTest {

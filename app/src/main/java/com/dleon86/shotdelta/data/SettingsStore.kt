@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.dleon86.shotdelta.domain.LensKind
 import com.dleon86.shotdelta.domain.UnitSystem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -37,6 +38,20 @@ class SettingsStore(private val context: Context) {
     suspend fun setUnitSystem(system: UnitSystem) {
         context.dataStore.edit { it[unitKey] = system.name }
     }
+
+    /**
+     * The lens last picked on the capture screen for this kind of target: one may be shot up close and
+     * another through a scope. Stored by kind of lens, since ids differ between phones.
+     */
+    fun lensKind(targetId: String): Flow<LensKind> = context.dataStore.data.map { prefs ->
+        prefs[lensKey(targetId)]?.let { runCatching { LensKind.valueOf(it) }.getOrNull() } ?: LensKind.MAIN
+    }
+
+    suspend fun setLensKind(targetId: String, kind: LensKind) {
+        context.dataStore.edit { it[lensKey(targetId)] = kind.name }
+    }
+
+    private fun lensKey(targetId: String) = stringPreferencesKey("camera_lens_$targetId")
 
     val colorblind: Flow<Boolean> = context.dataStore.data.map { it[colorblindKey] ?: false }
 

@@ -57,12 +57,14 @@ fun NewSessionScreen(onBack: () -> Unit, onStarted: (Long) -> Unit) {
     val sessions by repo.observeSessions().collectAsStateWithLifecycle(emptyList())
     var fresh by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    val target = Targets.BC27_12x18
+    var target by remember { mutableStateOf(Targets.BC27_12x18) }
+    var targetPicked by remember { mutableStateOf(false) }
 
-    // Start from the last session's distance: the range rarely moves.
+    // Start from the last session's distance and target: they rarely change.
     LaunchedEffect(sessions, units) {
         val last = sessions.firstOrNull()?.session
         if (!distanceEdited && last != null) distanceText = distanceFieldText(last.distanceM, units)
+        if (!targetPicked && last != null) target = Targets.byId(last.targetId)
     }
 
     LaunchedEffect(guns, ammo, shooters) {
@@ -79,7 +81,7 @@ fun NewSessionScreen(onBack: () -> Unit, onStarted: (Long) -> Unit) {
             PickerButton("Gun", guns, gun, { it.name }, { gun = it })
             PickerButton("Ammo", ammo, pellet, { it.name }, { pellet = it })
             PickerButton("Shooter", shooters, shooter, { it.name }, { shooter = it })
-            Text("Target: ${target.name}")
+            PickerButton("Target", Targets.all, target, { it.name }, { target = it; targetPicked = true })
             OutlinedTextField(
                 distanceText,
                 { distanceText = it; distanceEdited = true; error = null },

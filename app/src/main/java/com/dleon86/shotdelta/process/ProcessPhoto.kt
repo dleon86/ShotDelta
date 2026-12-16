@@ -9,11 +9,9 @@ import com.dleon86.shotdelta.data.ShotGroup
 import com.dleon86.shotdelta.data.ShotRepository
 import com.dleon86.shotdelta.domain.Targets
 import com.dleon86.shotdelta.domain.Vec2
-import com.dleon86.shotdelta.vision.Aligner
-import com.dleon86.shotdelta.vision.HoleDetector
-import com.dleon86.shotdelta.vision.PaperDetector
 import com.dleon86.shotdelta.vision.Quad
 import com.dleon86.shotdelta.vision.Rectifier
+import com.dleon86.shotdelta.vision.visionFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,6 +44,7 @@ sealed interface ProcessResult {
  *  - Every photo after the baseline gets a group, even if processing fails, so shots are never lost.
  *  - Holes are only detected against the immediately previous photo. If that one isn't processed,
  *    the group starts empty rather than absorbing the missing group's holes.
+ *  - If a photo can't be lined up with the one before, the group starts empty: no hits beats false ones.
  *  - Re-running a photo keeps its group's own settings and the user's hole edits.
  *  - One photo is processed at a time, so the same photo can't produce two groups.
  */
@@ -111,6 +110,7 @@ class ProcessPhoto(private val repo: ShotRepository, private val store: PhotoSto
             val photo = requireNotNull(repo.getPhoto(photoId)) { "No photo $photoId" }
             val session = requireNotNull(repo.getSession(photo.sessionId)) { "No session ${photo.sessionId}" }
             val target = Targets.byId(session.targetId)
+            val vision = visionFor(target)
             val gun = repo.getGun(session.gunId)
             val existing = repo.groupForPhoto(photoId)
             // A group keeps its own settings; only a brand-new group uses what was picked for "next".
@@ -133,24 +133,28 @@ class ProcessPhoto(private val repo: ShotRepository, private val store: PhotoSto
                     Log.w(TAG, "Couldn't read photo $photoId", e)
                     null
                 }
-                val quad = original?.let { manualQuad ?: PaperDetector.detect(it) }
+                val earlier = repo.photosFor(session.id).filter { it.index < photo.index }
+                val lastGood = earlier.filter { it.isUsable() }.maxByOrNull { it.index }
+                // A phone on a scope barely moves, so the last photo's corners are a good first guess.
+                val quad = original?.let { manualQuad ?: vision.findSheet(it, hint = quadFromJson(lastGood?.quadJson)) }
                 if (original == null || quad == null) {
                     repo.failPhoto(photoId, newGroup)
                     return@withContext ProcessResult.NoPaper(photoId)
                 }
                 val rectified = Rectifier.rectify(original, quad, target).also { mats += it }
 
-                val earlier = repo.photosFor(session.id).filter { it.index < photo.index }
                 // Align to the latest processed earlier photo, so every photo shares the baseline's frame...
-                val reference = earlier.filter { it.isUsable() }.maxByOrNull { it.index }?.let { readImage(it) }?.also { mats += it }
-                val aligned = if (reference == null) rectified else Aligner.align(reference, rectified).also { mats += it }
+                val reference = lastGood?.let { readImage(it) }?.also { mats += it }
+                val linedUp = reference?.let { vision.align(it, rectified) }?.also { mats += it }
+                if (reference != null && linedUp == null) Log.w(TAG, "Photo $photoId doesn't line up with the one before")
+                val aligned = linedUp ?: rectified
                 // ...but only look for new holes against the photo taken right before this one.
                 val previousIsClean = earlier.maxByOrNull { it.index }?.let { it.index == photo.index - 1 && it.isUsable() } == true
                 // Ask for extra candidates when the user has placed or deleted holes: some detections
                 // will land on those and be dropped, and the rest should still fill the shot count.
                 val edited = existing?.let { g -> repo.allHolesFor(g.id).count { it.deleted || it.source == HoleSource.MANUAL } } ?: 0
-                val holes = if (photo.index > 0 && previousIsClean && reference != null) {
-                    HoleDetector.detectNew(reference, aligned, settings.shotsFired + edited, gun?.caliberMm ?: 4.5).map { it.centerMm }
+                val holes = if (photo.index > 0 && previousIsClean && reference != null && linedUp != null) {
+                    vision.findNewHits(reference, linedUp, settings.shotsFired + edited, gun?.caliberMm ?: 4.5).map { it.centerMm }
                 } else emptyList()
 
                 val out = store.rectifiedFile(session.id, photo.index)

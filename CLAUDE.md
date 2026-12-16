@@ -25,7 +25,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 
 - `vision` tests write debug images (straightened photos, detected holes) to `vision/build/debug/`.
 - `app` unit tests run under Robolectric with `@Config(application = Application::class)`, because `ShotDeltaApp` loads Android OpenCV natives that don't exist on the JVM. Desktop OpenCV (openpnp) stands in.
-- Hole detection's baselines (`HoleDetectorTest`): 21 of 24 holes on `shots/001`, 26 of 30 on `shots/002`, 15 of 20 on its second day. Raise them when detection improves; never lower them silently.
+- Hole detection's baselines (`HoleDetectorTest`): 21 of 24 holes on `shots/001`, 26 of 30 on `shots/002`, 15 of 20 on its second day. Shoot-N-C (`ShootNcTest`): 14 of 14 halos on `shots/003`, no false ones. Raise them when detection improves; never lower them silently.
 - Room migrations: bump the version, add an `AutoMigration` (or a manual one), and cover it in `MigrationTest`. The owner's real sessions live on the phone, so never use a destructive fallback.
 
 ## Stack
@@ -47,6 +47,8 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 `shots/001/` holds 6 real photos of one BC-27 target (12"×18") from one session: a fresh baseline, then 5 shots between each later photo. Use these for image pipeline tests, run off-device where practical. The paper curls and shifts between photos, and the holes are low-contrast on dark blue. Those are the real conditions the pipeline must handle.
 
 `shots/002/` is the first real session from the app (19 yd, 6 groups of 5): the app's own straightened, aligned images, with the owner's hand-checked holes in `vision/src/test/resources/shots002_reference.json`. It tests the hole detector alone. `aligned_7..10` are the same session two days later in warmer light (`shots002_day2_reference.json`), and `photo_N_small.jpg` and `live_frame_warm_light.png` are the matching camera views for `PaperDetectorTest`. To add another session, pull `files/sessions/<id>` and `databases/` from the phone with `adb exec-out run-as com.dleon86.shotdelta tar cf - ...` and export the non-deleted holes per group.
+
+`shots/003/` is the Shoot-N-C 12" target: `scope_1..7` through a spotting scope at 41 yd (1-5 at 75x, then the same sheet at 25x and 50x), plus clean sheets. These are shrunken copies without metadata. The originals hold GPS locations, so they're git-ignored and must stay that way.
 
 ## Repo
 

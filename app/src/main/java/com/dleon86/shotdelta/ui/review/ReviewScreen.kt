@@ -186,7 +186,8 @@ fun ReviewScreen(photoId: Long, onDone: () -> Unit, onOpen: (photoId: Long) -> U
                 }
                 CornerEditor(
                     originalPath = p.originalPath,
-                    initial = quadFromJson(p.quadJson),
+                    // Nothing found: start from the photo before, which is usually close.
+                    initial = quadFromJson(p.quadJson) ?: quadFromJson(previousPhoto?.quadJson),
                     onApply = { editingCorners = false; reprocess(it) },
                     onCancel = { editingCorners = false },
                 )
