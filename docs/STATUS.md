@@ -65,10 +65,21 @@ Photos already in a session keep their saved corners and images unless they're r
 
 Reordered again on 2026-12-06, after the owner's uncle tried the app (see "Phasing" in the spec). He shoots at 100 yd, uses a tripod spotting scope with a phone adapter like his friends, and uses the Birchwood Casey Shoot-N-C 12" target. The owner bought an SVBONY SV28 (25-75x, 100 mm) and a stack of those targets to test with. Scope mode and that target now come first. The earlier reorder (2026-11-02) moved printable targets up, because they replace finding the paper by its color.
 
+**Before the next share** (agreed 2026-12-16, not started; do it when the next version is nearly ready to send, wherever the numbered items below stand):
+
+- **Two apps:** today the debug and release builds share one app ID but have different signing keys, so a phone can't hold both, and switching means uninstalling, which deletes the sessions.
+  - *ShotDelta*: the signed release build, from `main`. It keeps the app ID `com.dleon86.shotdelta` and the key, so testers on 1.0.0 can update without losing data.
+  - *ShotDelta Dev*: the debug build, from any branch, with its own ID (`.dev` suffix), name and icon color, so it installs beside the real one.
+- **Debug screen, Dev only:** detected lens, blur score, line-up result, why a possible hit was rejected, and a button to export a session as test data.
+- **Backup and restore, in both apps:** covers "data export" in item 1. Do this before splitting the apps. The owner's sessions are in the debug build under the ID the real app keeps, so back them up, restore them and check them before uninstalling anything.
+- **Say when a photo can't be lined up**, instead of just finding no hits.
+- **Test:** the owner's other Android phones (lens choices depend on the phone), and another scope session with the fixes from the first one.
+- **Release:** update the manual for scope mode and the Shoot-N-C target, merge `scope-mode` to `main`, and raise `versionCode` and `versionName`.
+
 1. **Tester fixes (v1.x):**
    - the auto-capture stutter (see "Known rough edges")
    - a neutral default gun in place of the owner's rifle
-   - data export, since uninstalling currently loses everything
+   - data export, since uninstalling currently loses everything (now part of "Before the next share")
    - a newest-first toggle for the groups in a session (now the oldest group is at the bottom)
 2. **Target definitions, then the Shoot-N-C 12":**
    - each target describes its size, how to find the sheet (color, the black circle, or printed markers), how hits look (dark holes on light paper, or bright yellow-green rings on black), its aim point and its scoring rings
