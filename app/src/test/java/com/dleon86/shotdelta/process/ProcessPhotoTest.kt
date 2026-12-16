@@ -87,6 +87,41 @@ class ProcessPhotoTest {
         assertEquals(0, (process(p2.id, next = next) as ProcessResult.NewGroup).found)
     }
 
+    private fun yardPhoto(n: Int) = File(System.getProperty("shots004Dir")!!, "yard_$n.jpg").absolutePath
+
+    // The owner's first yard session: the blank sheet photographed twice (once shaken), then five shots.
+    @Test fun blankPhotosCanBeDroppedByPickingANewBaseline() = runTest {
+        val sessionId = shootNcSession()
+        val next = five.copy(aim = Targets.SHOOT_N_C_12.aimPoint)
+        val shaken = repo.addPhoto(sessionId, yardPhoto(3))
+        assertEquals(ProcessResult.Baseline(shaken.id, blurry = true), process(shaken.id))
+        val blank = repo.addPhoto(sessionId, yardPhoto(4))
+        assertEquals(false, (process(blank.id, next = next) as ProcessResult.NewGroup).blurry)
+        val shot = repo.addPhoto(sessionId, yardPhoto(5))
+        process(shot.id, next = next)
+        assertEquals(2, repo.groupsFor(sessionId).size)
+
+        assertEquals(ProcessResult.Baseline(blank.id), process.makeBaseline(blank.id))
+
+        assertEquals(listOf(blank.id, shot.id), repo.photosFor(sessionId).sortedBy { it.index }.map { it.id })
+        val group = repo.groupsFor(sessionId).single()
+        assertEquals(1, group.index)
+        assertEquals(5, repo.holesFor(group.id).size)
+        val images = store.rectifiedFile(sessionId, 0).parentFile!!.list()!!.sorted()
+        assertEquals(listOf("aligned_0.jpg", "aligned_1.jpg"), images)
+        assertTrue(File(yardPhoto(3)).exists()) // not the app's own file
+    }
+
+    // "Retake baseline photo": the new photo is added, then takes the old one's place.
+    @Test fun aRetakenBaselineReplacesTheOldOne() = runTest {
+        val sessionId = shootNcSession()
+        process(repo.addPhoto(sessionId, yardPhoto(3)).id)
+        val again = repo.addPhoto(sessionId, yardPhoto(4))
+        assertEquals(ProcessResult.Baseline(again.id), process.makeBaseline(again.id))
+        assertEquals(listOf(again.id), repo.photosFor(sessionId).map { it.id })
+        assertEquals(0, repo.groupsFor(sessionId).size)
+    }
+
     @Test fun photoThatCannotBeLinedUpRecordsNoHits() = runTest {
         val sessionId = shootNcSession()
         process(repo.addPhoto(sessionId, scopePhoto(1)).id)

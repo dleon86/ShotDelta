@@ -22,3 +22,12 @@ internal fun yellowGreen(bgr: Mat): Mat = MatPool().use { pool ->
     // 0.5 * (b - 128) - (a - 128) = 0.5 * b - a + 64.
     Mat().also { Core.addWeighted(channels[2], 0.5, channels[1], -1.0, 64.0, it, CvType.CV_32F) }
 }
+
+/** How light each pixel is (Lab lightness, 0-255), lightly smoothed. */
+internal fun lightness(bgr: Mat): Mat = MatPool().use { pool ->
+    val lab = pool.mat(); val channel = pool.mat()
+    Imgproc.GaussianBlur(bgr, lab, Size(5.0, 5.0), 0.0)
+    Imgproc.cvtColor(lab, lab, Imgproc.COLOR_BGR2Lab)
+    Core.extractChannel(lab, channel, 0)
+    Mat().also { channel.convertTo(it, CvType.CV_32F) }
+}

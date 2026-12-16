@@ -1,0 +1,9 @@
+{
+  "note": "Pellet marks in pixels of the photo named by \"to\" (shots/004/yard_N.jpg), marked by Claude from zoomed crops on 2026-12-16. The owner confirmed five shots. offBlack is the one that knocked the face off a cover dot.",
+  "pairs": [
+    {"from": 1, "to": 2, "holes": []},
+    {"from": 2, "to": 3, "holes": []},
+    {"from": 3, "to": 4, "holes": []},
+    {"from": 4, "to": 5, "holes": [[258.2, 1228.6], [323.7, 1188.7], [1190.3, 876.9], [943.0, 1590.7]], "offBlack": [[106.2, 579.9]]}
+  ]
+}

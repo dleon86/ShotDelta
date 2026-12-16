@@ -15,6 +15,11 @@ import kotlin.math.roundToInt
 /**
  * Finds new hits on a Shoot-N-C: places that were black in the previous photo and are yellow-green
  * in the current one. Both must be straightened and lined up with each other.
+ *
+ * A hit looks one of two ways, and they're measured differently:
+ *  - a ring of color around a clean, dark hole: the hit is the hole.
+ *  - a splatter of flakes around a light gray pellet mark: the hit is the gray middle. The dark gaps
+ *    between flakes aren't holes.
  */
 object HaloDetector {
     private const val HALO_COLOR = 24.0
@@ -35,6 +40,11 @@ object HaloDetector {
     /** The hole can sit outside the new patch when an older halo covers part of the new one. */
     private const val HOLE_SEARCH_MM = 3.0
     private const val HALO_RIM_MM = 1.5
+    /** Measured: splatters 40-70 mm2, halos around a clean hole 100 and up (or under 30 if mostly hidden). */
+    private const val SPLATTER_MAX_AREA_MM2 = 85.0
+    /** In a patch that small, a real hole brightened less than this share of what its halo did. */
+    private const val HOLE_BRIGHTENING = 0.4
+    private const val GRAY_SMOOTHING_MM = 1.5
     /** The black circle's printed edge never lines up perfectly, so a strip along it is ignored. */
     private const val EDGE_MARGIN_MM = 4.8
 
@@ -53,6 +63,8 @@ object HaloDetector {
 
         val holes = pool.mat()
         Core.subtract(pool.keep(darkSpots(after)), pool.keep(darkSpots(before)), holes)
+        val brighter = pool.mat()
+        Core.subtract(pool.keep(lightness(current)), pool.keep(lightness(previous)), brighter)
 
         val labels = pool.mat(); val stats = pool.mat(); val centers = pool.mat()
         val count = Imgproc.connectedComponentsWithStats(fresh, labels, stats, centers)
@@ -64,32 +76,82 @@ object HaloDetector {
             val patch = pool.mat()
             Core.compare(pool.keep(labels.submat(box)), Scalar(i.toDouble()), patch, Core.CMP_EQ)
             val strength = Core.mean(pool.keep(after.submat(box)), patch).`val`[0]
-            val hole = pelletHole(holes, labels, i, box)
-            if (hole == null && area < SURE_AREA_MM2) return@mapNotNull null
-            val center = hole ?: Vec2(centers.get(i, 0)[0], centers.get(i, 1)[0])
+            val hit = HitArea(pool, i, box, labels, old, holes, brighter, after)
+            if (area < SURE_AREA_MM2 && !hit.showsDarkSpot()) return@mapNotNull null
+            val small = area < SPLATTER_MAX_AREA_MM2
+            val center = hit.hole(mustBeDark = small, mostlyHidden = area < SURE_AREA_MM2)
+                ?: (if (small) hit.grayMiddle() else null)
+                ?: Vec2(centers.get(i, 0)[0], centers.get(i, 1)[0])
             HoleCandidate(Rectifier.pxToMm(center), strength * area)
         }.sortedByDescending { it.score }
     }
 
-    /** Where the pellet went through, in pixels, for halo number [label], or null if no hole shows. */
-    private fun pelletHole(holes: Mat, labels: Mat, label: Int, box: Rect): Vec2? = MatPool().use { pool ->
-        val reach = (HOLE_MAX_WIDTH_MM * PX_PER_MM).roundToInt()
-        val left = maxOf(0, box.x - reach); val top = maxOf(0, box.y - reach)
-        val right = minOf(holes.width(), box.x + box.width + reach); val bottom = minOf(holes.height(), box.y + box.height + reach)
-        val around = Rect(left, top, right - left, bottom - top)
-        val halo = pool.mat()
-        Core.compare(pool.keep(labels.submat(around)), Scalar(label.toDouble()), halo, Core.CMP_EQ)
+    /** Looks for the pellet's mark in and around new halo number [label], whose bounding box is [box]. */
+    private class HitArea(pool: MatPool, label: Int, box: Rect, labels: Mat, old: Mat, holes: Mat, brighter: Mat, color: Mat) {
+        private val reach = (HOLE_MAX_WIDTH_MM * PX_PER_MM).roundToInt()
+        private val left = maxOf(0, box.x - reach)
+        private val top = maxOf(0, box.y - reach)
+        private val around = Rect(
+            left, top, minOf(holes.width(), box.x + box.width + reach) - left, minOf(holes.height(), box.y + box.height + reach) - top,
+        )
+        // Views into the full images, plus masks for the halo itself, well inside it, and just around it.
+        private val holes = pool.keep(holes.submat(around))
+        private val old = pool.keep(old.submat(around))
+        private val brighter = pool.keep(brighter.submat(around))
+        private val color = pool.keep(color.submat(around))
+        private val halo = pool.mat()
+        private val inside = pool.mat()
+        private val beside = pool.mat()
+        private val haloBrightening: Double
 
-        fun darkestIn(area: Mat): Vec2? {
-            val darkest = Core.minMaxLoc(pool.keep(holes.submat(around)), area)
-            return if (darkest.maxVal < HOLE_CONTRAST) null else Vec2(left + darkest.maxLoc.x, top + darkest.maxLoc.y)
+        init {
+            Core.compare(pool.keep(labels.submat(around)), Scalar(label.toDouble()), halo, Core.CMP_EQ)
+            Imgproc.morphologyEx(halo, inside, Imgproc.MORPH_CLOSE, pool.keep(ellipse(HOLE_MAX_WIDTH_MM)))
+            Imgproc.erode(inside, inside, pool.keep(ellipse(2 * HALO_RIM_MM)))
+            Imgproc.dilate(halo, beside, pool.keep(ellipse(2 * HOLE_SEARCH_MM)))
+            haloBrightening = Core.mean(this.brighter, halo).`val`[0]
         }
-        // Look well inside the halo first: the gap between two neighboring halos is also a dark spot.
-        val inside = pool.mat(); val beside = pool.mat()
-        Imgproc.morphologyEx(halo, inside, Imgproc.MORPH_CLOSE, pool.keep(ellipse(HOLE_MAX_WIDTH_MM)))
-        Imgproc.erode(inside, inside, pool.keep(ellipse(2 * HALO_RIM_MM)))
-        Imgproc.dilate(halo, beside, pool.keep(ellipse(2 * HOLE_SEARCH_MM)))
-        darkestIn(inside) ?: darkestIn(beside)
+
+        fun showsDarkSpot() = maxOf(Core.minMaxLoc(holes, inside).maxVal, Core.minMaxLoc(holes, beside).maxVal) >= HOLE_CONTRAST
+
+        /**
+         * The middle of a hole, or null. [mustBeDark] rules out the gaps between a splatter's flakes.
+         * If an older halo hides most of this one ([mostlyHidden]), the hole can be in that.
+         */
+        fun hole(mustBeDark: Boolean, mostlyHidden: Boolean): Vec2? = MatPool().use { pool ->
+            val dark = pool.mat(); val smooth = pool.mat()
+            Imgproc.GaussianBlur(brighter, smooth, Size(), 0.75 * PX_PER_MM)
+            Core.compare(smooth, Scalar(HOLE_BRIGHTENING * haloBrightening), dark, Core.CMP_LT)
+            fun darkestIn(area: Mat): Vec2? {
+                val mask = pool.mat()
+                if (mustBeDark) Core.bitwise_and(area, dark, mask) else area.copyTo(mask)
+                return peak(holes, mask)?.takeIf { it.second >= HOLE_CONTRAST }?.first
+            }
+            darkestIn(inside) ?: if (!mostlyHidden) null else {
+                val hidden = pool.mat()
+                Core.bitwise_and(beside, old, hidden)
+                darkestIn(hidden)
+            }
+        }
+
+        /** Where the halo is bright but has the least color: the pellet's gray smear. */
+        fun grayMiddle(): Vec2? = MatPool().use { pool ->
+            val haloColor = Core.mean(color, halo).`val`[0]
+            if (haloBrightening <= 0 || haloColor <= 0) return null
+            val gray = pool.mat()
+            Core.addWeighted(brighter, 1 / haloBrightening, color, -1 / haloColor, 0.0, gray)
+            // One glint or one very yellow flake shouldn't decide it.
+            Core.min(gray, Scalar(1.0), gray)
+            Core.max(gray, Scalar(-0.5), gray)
+            Imgproc.GaussianBlur(gray, gray, Size(), GRAY_SMOOTHING_MM * PX_PER_MM)
+            peak(gray, inside)?.first
+        }
+
+        private fun peak(values: Mat, mask: Mat): Pair<Vec2, Double>? {
+            if (Core.countNonZero(mask) == 0) return null
+            val best = Core.minMaxLoc(values, mask)
+            return Vec2(left + best.maxLoc.x, top + best.maxLoc.y) to best.maxVal
+        }
     }
 
     /**
@@ -116,15 +178,5 @@ object HaloDetector {
             Imgproc.rectangle(area, Point(a.x, a.y), Point(b.x, b.y), Scalar(0.0), -1)
         }
         return area
-    }
-
-    private fun above(image: Mat, cutoff: Double): Mat = Mat().also {
-        Imgproc.threshold(image, it, cutoff, 255.0, Imgproc.THRESH_BINARY)
-        it.convertTo(it, CvType.CV_8U)
-    }
-
-    private fun ellipse(mm: Double): Mat {
-        val px = (mm * PX_PER_MM).roundToInt() or 1 // odd, so it has a middle pixel
-        return Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, Size(px.toDouble(), px.toDouble()))
     }
 }

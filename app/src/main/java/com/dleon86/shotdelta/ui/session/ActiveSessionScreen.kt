@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -105,6 +106,7 @@ fun ActiveSessionScreen(
     sessionId: Long,
     onBack: () -> Unit,
     onTakePhoto: () -> Unit,
+    onRetakeBaseline: () -> Unit,
     onReview: (photoId: Long) -> Unit,
 ) {
     val container = appContainer()
@@ -285,6 +287,10 @@ fun ActiveSessionScreen(
                     Icon(Icons.Default.CameraAlt, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
                     Text(if (hasBaseline) "Take photo" else "Take baseline photo")
+                }
+                // Only before the first group: after that, the baseline is what the hits were found against.
+                if (d.photos.size == 1) {
+                    OutlinedButton(onClick = onRetakeBaseline, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Retake baseline photo") }
                 }
 
                 // Photos where the target wasn't found and no group card leads to them (the baseline).

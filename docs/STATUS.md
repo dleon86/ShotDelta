@@ -1,6 +1,6 @@
 # ShotDelta status
 
-_Last updated 2026-11-02._
+_Last updated 2026-12-16._
 
 ## Version 1: done
 
@@ -56,7 +56,8 @@ Photos already in a session keep their saved corners and images unless they're r
 - **Gun edit screen:** changing one knob's dial reading resets both knobs' starting points.
 - **Click counts:** a group's counts are read from the gun when its photo is processed, so re-processing after turning the knobs records the new counts.
 - **Saving:** notes are saved on every keystroke.
-- **Shoot-N-C hits:** only halos on the black are found. Two touching new halos count as one, and a hit outside the black has to be added by hand.
+- **Shoot-N-C hits:** two touching new halos count as one. Hits off the black are found only when the light and lens haven't changed since the last photo, and only to fill in for planned shots still missing. The small-hole case on the yellow-green border has no real photo to test it yet.
+- **Changing lens after the blank photo:** a Shoot-N-C photo may not line up with one from another lens, and then no hits are found. The app only logs this; it should say so on screen.
 - **Focus and light lock:** it's released when the capture screen closes, so it has to be set again for each photo until scope mode keeps the camera open.
 - **Previous/Next:** in the first on-device check, two taps of Next once ended on the home screen. It couldn't be reproduced in three later tries.
 
@@ -78,9 +79,10 @@ Reordered again on 2026-12-06, after the owner's uncle tried the app (see "Phasi
 3. **Scope mode** (approved design: [scope mode](superpowers/specs/2026-12-15-scope-mode-design.md), which also covers item 2 and moves live watch here from item 4; where they differ, the design wins):
    - separate captures from groups: a group (for example 5 shots) can take any number of captures, and each adds the new hits it finds. Shot by shot means capturing after every round; batched means capturing once at the end. Both use the same data and screens and can be mixed in one session, replacing today's workaround of setting the group size to 1. Today one photo closes one group (`Photo` and `ShotGroup` in `Entities.kt`)
    - each hole gets a shot number and a time
-   - done on the `scope-mode` branch, not yet tried at the scope:
+   - done on the `scope-mode` branch, first tried at the scope on 2026-12-16 (41 yd):
      - a lens picker (ultrawide, main, telephoto) that stays on one lens, remembered per target, and a focus and light lock
      - the Shoot-N-C 12" target: pick it for a new session; the sheet is found and straightened, and new halos are marked, with the shutter pressed by hand. On `shots/003` it finds all 12 sheets and 14 of 14 visible new hits with no false ones, but it was tuned on those photos
+     - fixes from that first session (`shots/004`): saved photos are never bent, so rings stay round; marks sit on the pellet's gray smear when there's no clean hole; hits on cover dots are found; the shutter waits 3 seconds and a shaken photo offers a retake; the baseline can be retaken, or a later blank photo made the baseline
    - through the eyepiece: ignore the dark area around the round picture, and lock focus and exposure once the target is found
    - a hit counts only if it stays put over several frames (heat shimmer at 100 yd)
    - the frame moving is already handled: the sheet is found in every capture and holes are stored in target millimeters

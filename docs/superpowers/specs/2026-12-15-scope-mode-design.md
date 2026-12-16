@@ -124,10 +124,10 @@ If it can't follow the target (blocked, bumped hard, zoom changed), it says **"L
 
 Compare the straightened picture with the last accepted one and look for new yellow-green on black.
 
-- **Where:** inside the black circle only, clear of its edge, the lettering and the red dot's edge.
-- **Shape:** about halo-sized and roughly round, with sizes tuned on the test photos. The mark's position is the dark hole in the middle when visible, otherwise the center of the halo.
+- **Where:** inside the black circle, clear of its edge, the lettering and the red dot's edge.
+- **Shape:** about halo-sized and roughly round, with sizes tuned on the test photos. The mark's position is the dark hole in the middle when visible. A small splatter with no clean hole is marked at its gray middle, otherwise the center of the halo is used.
+- **Off the black:** a cover dot that lost its dark face, or a new small dark hole in the border. These count only in steady light, and only for planned shots still missing.
 - **Overlaps:** a halo that grows out of an old one counts as a possible hit, shown with a "?" for the user to keep or remove.
-- **Outside the black:** not detected. The user can add those by hand, as today.
 
 ### 5. Auto-record
 
@@ -148,7 +148,7 @@ Rules that keep it honest:
 
 **Groups.** The user never has to announce a group to get a photo. Hits join the open group until **Next group** is tapped. The app can't count shots by itself, because misses are invisible, so Next group asks "How many did you fire?", starting from the planned number. Closing the session without tapping it leaves the group open to continue later.
 
-**Without auto-record**, the shutter button does the same thing by hand: each photo adds new hits to the open group.
+**Without auto-record**, the shutter button does the same thing by hand: each photo adds new hits to the open group. It waits 3 seconds after the tap so the scope stops shaking, and a photo that's still blurry offers a retake.
 
 ### 6. Data changes
 

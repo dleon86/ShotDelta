@@ -23,9 +23,17 @@ dependencies {
 }
 
 tasks.test {
+    // Paths below are only strings to Gradle, so without this it reuses old results when a photo changes.
+    inputs.files(rootProject.fileTree(".") {
+        include("**/*.jpg", "**/*.jpeg", "**/*.png", "**/*.webp", "**/*.gif", "**/*.heic", "**/*.heif", "**/*.avif")
+        include("**/*.tif", "**/*.tiff", "**/*.dng", "**/*.mp4", "**/*.mov", "**/*.pdf", ".gitignore")
+        exclude("**/build/**", "**/.gradle/**", "**/.git/**", "**/.superpowers/**")
+    }).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("images")
+    systemProperty("repoDir", rootProject.projectDir.absolutePath)
     systemProperty("shotsDir", rootProject.file("shots/001").absolutePath)
     systemProperty("shots002Dir", rootProject.file("shots/002").absolutePath)
     systemProperty("shots003Dir", rootProject.file("shots/003").absolutePath)
+    systemProperty("shots004Dir", rootProject.file("shots/004").absolutePath)
     systemProperty("debugDir", layout.buildDirectory.dir("debug").get().asFile.absolutePath)
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     maxHeapSize = "3g"

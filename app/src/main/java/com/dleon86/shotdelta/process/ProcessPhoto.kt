@@ -31,8 +31,9 @@ data class NextGroupSettings(
 )
 
 sealed interface ProcessResult {
-    data class Baseline(val photoId: Long) : ProcessResult
-    data class NewGroup(val groupId: Long, val found: Int, val expected: Int) : ProcessResult
+    /** [blurry] means the photo was saved, but it's shaken enough that taking it again is worth it. */
+    data class Baseline(val photoId: Long, val blurry: Boolean = false) : ProcessResult
+    data class NewGroup(val groupId: Long, val found: Int, val expected: Int, val blurry: Boolean = false) : ProcessResult
     data class NoPaper(val photoId: Long) : ProcessResult
 }
 
@@ -79,6 +80,25 @@ class ProcessPhoto(private val repo: ShotRepository, private val store: PhotoSto
         store.deleteIfOwned(photo.originalPath)
         photo.rectifiedPath?.let { store.deleteIfOwned(it) }
         if (replacement != null) reprocessChain(replacement, quadFromJson(repo.getPhoto(replacement)?.quadJson))
+    }
+
+    /**
+     * Makes [photoId] the session's baseline: every earlier photo and its group is deleted, this
+     * photo's own group is dropped, and the later photos are checked again. For a blank sheet that
+     * was photographed more than once before any shots.
+     */
+    suspend fun makeBaseline(photoId: Long): ProcessResult? = lock.withLock {
+        val photo = repo.getPhoto(photoId) ?: return@withLock null
+        val before = repo.photosFor(photo.sessionId)
+        before.filter { it.index < photo.index }.forEach { earlier ->
+            repo.deletePhoto(earlier.id)
+            store.deleteIfOwned(earlier.originalPath)
+        }
+        val result = reprocessChain(photoId, quadFromJson(photo.quadJson))
+        // Straightened images are named by photo number, so the renumbered photos have new files now.
+        val inUse = repo.photosFor(photo.sessionId).mapNotNull { it.rectifiedPath }
+        (before.mapNotNull { it.rectifiedPath } - inUse.toSet()).forEach { store.deleteIfOwned(it) }
+        result
     }
 
     /** Deletes a whole session and its photo folder. Waits for any processing in progress first. */
@@ -142,6 +162,7 @@ class ProcessPhoto(private val repo: ShotRepository, private val store: PhotoSto
                     return@withContext ProcessResult.NoPaper(photoId)
                 }
                 val rectified = Rectifier.rectify(original, quad, target).also { mats += it }
+                val blurry = vision.isBlurry(rectified)
 
                 // Align to the latest processed earlier photo, so every photo shares the baseline's frame...
                 val reference = lastGood?.let { readImage(it) }?.also { mats += it }
@@ -160,8 +181,8 @@ class ProcessPhoto(private val repo: ShotRepository, private val store: PhotoSto
                 val out = store.rectifiedFile(session.id, photo.index)
                 Imgcodecs.imwrite(out.absolutePath, aligned, MatOfInt(Imgcodecs.IMWRITE_JPEG_QUALITY, 92))
                 val groupId = repo.finishProcessing(photoId, out.absolutePath, quadToJson(quad), existing?.id, newGroup, holes)
-                    ?: return@withContext ProcessResult.Baseline(photoId)
-                ProcessResult.NewGroup(groupId, found = repo.holesFor(groupId).size, expected = settings.shotsFired)
+                    ?: return@withContext ProcessResult.Baseline(photoId, blurry)
+                ProcessResult.NewGroup(groupId, found = repo.holesFor(groupId).size, expected = settings.shotsFired, blurry = blurry)
             } finally {
                 mats.forEach { it.release() }
             }

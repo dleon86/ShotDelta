@@ -25,7 +25,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 
 - `vision` tests write debug images (straightened photos, detected holes) to `vision/build/debug/`.
 - `app` unit tests run under Robolectric with `@Config(application = Application::class)`, because `ShotDeltaApp` loads Android OpenCV natives that don't exist on the JVM. Desktop OpenCV (openpnp) stands in.
-- Hole detection's baselines (`HoleDetectorTest`): 21 of 24 holes on `shots/001`, 26 of 30 on `shots/002`, 15 of 20 on its second day. Shoot-N-C (`ShootNcTest`): 14 of 14 halos on `shots/003`, no false ones. Raise them when detection improves; never lower them silently.
+- Hole detection's baselines (`HoleDetectorTest`): 21 of 24 holes on `shots/001`, 26 of 30 on `shots/002`, 15 of 20 on its second day. Shoot-N-C (`ShootNcTest`): 14 of 14 halos on `shots/003` and 5 of 5 hits on `shots/004`, no false ones. Raise them when detection improves; never lower them silently.
 - Room migrations: bump the version, add an `AutoMigration` (or a manual one), and cover it in `MigrationTest`. The owner's real sessions live on the phone, so never use a destructive fallback.
 
 ## Stack
@@ -50,7 +50,9 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 
 `shots/003/` is the Shoot-N-C 12" target: `scope_1..7` through a spotting scope at 41 yd (1-5 at 75x, then the same sheet at 25x and 50x), plus clean sheets. These are shrunken copies without metadata. The originals hold GPS locations, so they're git-ignored and must stay that way.
 
+`shots/004/` is the first Shoot-N-C session shot with the app through the scope (41 yd, 2026-12-16), at half size without metadata: `yard_1..4` are the same blank sheet (main lens, ultrawide, then telephoto twice, and `yard_3` is shaken), `yard_5` is after 5 shots, one of them on a cover dot. Reference marks for 003 and 004 are in pixels of the original photo, so they don't depend on how photos are lined up.
+
 ## Repo
 
-- Private GitHub repo that may go public later. Never commit secrets, keystores, `local.properties`, or personal data beyond the sample target photos.
+- Public GitHub repo. New photos from a phone hold GPS locations: strip the metadata before the first commit. `PhotoPrivacyTest` fails if any image git has or would add carries any, so run the tests before committing photos. Never commit secrets, keystores, `local.properties`, or personal data beyond the sample target photos.
 - `.superpowers/` (brainstorm scratch files) is git-ignored.

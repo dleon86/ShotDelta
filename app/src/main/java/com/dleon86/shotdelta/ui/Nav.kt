@@ -50,14 +50,22 @@ fun ShotDeltaNav() {
                 sessionId = id,
                 onBack = back,
                 onTakePhoto = { nav.navigate("capture/$id") },
+                onRetakeBaseline = { nav.navigate("capture/$id?retake=true") },
                 onReview = { photoId -> nav.navigate("review/$photoId") },
             )
         }
-        composable("capture/{sessionId}", listOf(navArgument("sessionId") { type = NavType.LongType })) {
+        composable(
+            "capture/{sessionId}?retake={retake}",
+            listOf(
+                navArgument("sessionId") { type = NavType.LongType },
+                navArgument("retake") { type = NavType.BoolType; defaultValue = false },
+            ),
+        ) {
             CaptureScreen(
                 sessionId = it.arguments!!.getLong("sessionId"),
+                retakeBaseline = it.arguments!!.getBoolean("retake"),
                 onBaselineDone = back,
-                onReview = { photoId -> nav.navigate("review/$photoId") { popUpTo("capture/{sessionId}") { inclusive = true } } },
+                onReview = { photoId -> nav.navigate("review/$photoId") { popUpTo("capture/{sessionId}?retake={retake}") { inclusive = true } } },
             )
         }
         composable("review/{photoId}", listOf(navArgument("photoId") { type = NavType.LongType })) {

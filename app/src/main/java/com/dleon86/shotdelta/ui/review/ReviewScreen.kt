@@ -106,6 +106,7 @@ fun ReviewScreen(photoId: Long, onDone: () -> Unit, onOpen: (photoId: Long) -> U
     var editingCorners by remember { mutableStateOf(false) }
     var settingAim by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmBaseline by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val photo by produceState<Photo?>(null, photoId, reloads) { value = repo.getPhoto(photoId) }
     val p = photo ?: return
@@ -138,6 +139,29 @@ fun ReviewScreen(photoId: Long, onDone: () -> Unit, onOpen: (photoId: Long) -> U
             container.processPhoto.redetect(photoId)
             busy = false
         }
+    }
+
+    if (confirmBaseline) {
+        AlertDialog(
+            onDismissRequest = { confirmBaseline = false },
+            title = { Text("Use this as the baseline?") },
+            text = {
+                val count = d.photos.count { it.index < p.index }
+                Text("For a sheet with no new shots on it yet. This group and the ${if (count == 1) "photo" else "$count photos"} before it are deleted, and later groups are checked again.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmBaseline = false
+                    busy = true
+                    app.appScope.launch {
+                        container.processPhoto.makeBaseline(photoId)
+                        busy = false
+                        reloads++
+                    }
+                }) { Text("Use as baseline") }
+            },
+            dismissButton = { TextButton(onClick = { confirmBaseline = false }) { Text("Cancel") } },
+        )
     }
 
     if (confirmDelete) {
@@ -242,6 +266,10 @@ fun ReviewScreen(photoId: Long, onDone: () -> Unit, onOpen: (photoId: Long) -> U
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { editingCorners = true }) { Text("Adjust corners") }
                     Button(onClick = onDone) { Text("Looks right") }
+                }
+                // Offered only while nothing has been hit, so it can't throw away recorded shots.
+                if (mine != null && mine.holes.isEmpty() && earlier.all { it.holes.isEmpty() }) {
+                    OutlinedButton(onClick = { confirmBaseline = true }, enabled = !busy) { Text("No shots yet: use as baseline") }
                 }
 
                 if (mine != null) {

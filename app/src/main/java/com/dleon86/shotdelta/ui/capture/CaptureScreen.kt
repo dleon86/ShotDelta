@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
@@ -32,12 +33,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Camera
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -73,6 +77,7 @@ import com.dleon86.shotdelta.ui.theme.LocalMarks
 import com.dleon86.shotdelta.vision.visionFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
@@ -84,13 +89,16 @@ import java.util.concurrent.Executors
  *
  * A Shoot-N-C is usually seen through a scope, where the phone is clamped and the sheet stays small.
  * So for that target there's no framing advice and no automatic photo: just the outline, how far the
- * picture is tilted, and the shutter button.
+ * picture is tilted, and the shutter button. Touching the phone shakes the scope, so the photo is
+ * taken a moment after the tap, and a photo that still comes out shaken can be taken again.
  *
  * The camera stays on the one lens the user picked. Tapping the picture sets focus and exposure for
  * that spot, and the lock holds both, which a spotting scope's dark surround would otherwise upset.
+ *
+ * With [retakeBaseline], the new photo replaces the session's baseline instead of closing a group.
  */
 @Composable
-fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoId: Long) -> Unit) {
+fun CaptureScreen(sessionId: Long, retakeBaseline: Boolean, onBaselineDone: () -> Unit, onReview: (photoId: Long) -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -119,6 +127,9 @@ fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoI
     var frame by remember { mutableStateOf<FrameResult?>(null) }
     var state by remember { mutableStateOf<CaptureState>(CaptureState.NoPaper) }
     var processing by remember { mutableStateOf(false) }
+    var countdown by remember { mutableIntStateOf(0) } // seconds until the photo, 0 when not counting
+    var blurryPhoto by remember { mutableStateOf<ProcessResult?>(null) }
+    var blurryPhotoId by remember { mutableLongStateOf(0L) }
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
 
     val scope = rememberCoroutineScope()
@@ -135,6 +146,10 @@ fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoI
     var locked by remember { mutableStateOf(false) }
 
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+
+    fun showResult(photoId: Long, result: ProcessResult) {
+        if (result is ProcessResult.Baseline) onBaselineDone() else onReview(photoId)
+    }
 
     fun takePhoto() {
         if (processing) return
@@ -155,9 +170,10 @@ fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoI
                             }
                         }
                         val photo = container.repository.addPhoto(sessionId, file.absolutePath)
-                        val result = container.processPhoto(photo.id, next = container.nextGroups[sessionId])
+                        val result = (if (retakeBaseline) container.processPhoto.makeBaseline(photo.id) else null)
+                            ?: container.processPhoto(photo.id, next = container.nextGroups[sessionId])
                         withContext(Dispatchers.Main) {
-                            if (result is ProcessResult.Baseline) onBaselineDone() else onReview(photo.id)
+                            if (result.isBlurry()) { blurryPhotoId = photo.id; blurryPhoto = result } else showResult(photo.id, result)
                         }
                     }
                 }
@@ -167,6 +183,40 @@ fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoI
                     controller.reset()
                 }
             },
+        )
+    }
+
+    /** The shutter button. On a scope it waits for the shaking from the tap to die down; tapping again cancels. */
+    fun onShutter() {
+        when {
+            takesItself -> takePhoto()
+            countdown > 0 -> countdown = 0
+            else -> countdown = SHUTTER_DELAY_S
+        }
+    }
+    LaunchedEffect(countdown) {
+        if (countdown == 0) return@LaunchedEffect
+        delay(1000)
+        if (countdown == 1) takePhoto()
+        countdown--
+    }
+
+    blurryPhoto?.let { result ->
+        AlertDialog(
+            onDismissRequest = {}, // it needs an answer: the photo is already saved
+            title = { Text("This photo looks blurry") },
+            text = { Text("The phone or scope was probably still moving. Hits will be harder to find and less exact. Let it settle, then take it again.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    blurryPhoto = null
+                    // Stays on "Processing" until the blurry photo is gone, so the next one takes its place.
+                    app.appScope.launch {
+                        container.processPhoto.deletePhoto(blurryPhotoId)
+                        withContext(Dispatchers.Main) { processing = false; controller.reset() }
+                    }
+                }) { Text("Take it again") }
+            },
+            dismissButton = { TextButton(onClick = { blurryPhoto = null; showResult(blurryPhotoId, result) }) { Text("Keep it") } },
         )
     }
 
@@ -250,14 +300,18 @@ fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoI
             else -> "Point at the target"
         }
         Text(
-            if (processing) "Processing…" else hint,
+            when {
+                processing -> "Processing…"
+                countdown > 0 -> "Hands off. Photo in $countdown…"
+                else -> hint
+            },
             color = Color.White,
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp)
                 .background(Color.Black.copy(alpha = 0.6f), MaterialTheme.shapes.small).padding(horizontal = 12.dp, vertical = 6.dp),
         )
 
-        if (lensKind != null && !processing) {
+        if (lensKind != null && !processing && countdown == 0) {
             CameraControls(
                 lenses, lens, locked,
                 onLens = { scope.launch { container.settings.setLensKind(target.id, it.kind) } },
@@ -272,12 +326,21 @@ fun CaptureScreen(sessionId: Long, onBaselineDone: () -> Unit, onReview: (photoI
             } else {
                 val progress = (state as? CaptureState.Steady)?.progress ?: 0f
                 CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(84.dp), color = LocalMarks.current.steady, trackColor = Color.White.copy(alpha = 0.3f))
-                FilledIconButton(onClick = { takePhoto() }, modifier = Modifier.size(64.dp).align(Alignment.Center)) {
-                    Icon(Icons.Default.Camera, contentDescription = "Take photo now")
+                FilledIconButton(onClick = { onShutter() }, modifier = Modifier.size(64.dp).align(Alignment.Center)) {
+                    if (countdown > 0) Text("$countdown", style = MaterialTheme.typography.headlineMedium)
+                    else Icon(Icons.Default.Camera, contentDescription = if (takesItself) "Take photo now" else "Take photo in $SHUTTER_DELAY_S seconds")
                 }
             }
         }
     }
+}
+
+private const val SHUTTER_DELAY_S = 3
+
+private fun ProcessResult.isBlurry() = when (this) {
+    is ProcessResult.Baseline -> blurry
+    is ProcessResult.NewGroup -> blurry
+    is ProcessResult.NoPaper -> false
 }
 
 /**

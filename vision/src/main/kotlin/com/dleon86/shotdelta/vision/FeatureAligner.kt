@@ -18,9 +18,12 @@ import kotlin.math.hypot
 /**
  * Lines up two straightened photos of a Shoot-N-C by matching small details (print, old halos,
  * creases) instead of overall brightness, which shifts a lot between lenses and scope zooms.
- *  1. Matched details give one overall correction (homography).
- *  2. Optical flow then follows ripples in the sheet, smoothed and limited so it can bend the paper
- *     but not move a single halo.
+ *
+ * Two separate jobs:
+ *  - [align] corrects the new photo as a whole (homography). That's the picture that gets saved and
+ *    measured, so it's never bent: a ring stays a ring and hits stay where they are.
+ *  - [bendOnto] follows ripples in the sheet. It's only for comparing two photos. Bending a saved
+ *    photo goes wrong as soon as the one it's matched to is blurred, and later photos inherit it.
  */
 object FeatureAligner {
     private const val MAX_FEATURES = 4000
@@ -31,11 +34,18 @@ object FeatureAligner {
 
     /** Returns [moving] lined up with [reference], or null if too little detail matches to trust it. */
     fun align(reference: Mat, moving: Mat): Mat? = MatPool().use { pool ->
-        val refGray = pool.keep(evenGray(reference))
-        val correction = pool.keep(overallCorrection(refGray, pool.keep(evenGray(moving))) ?: return null)
-        val overall = pool.mat()
-        Imgproc.warpPerspective(moving, overall, correction, reference.size(), Imgproc.INTER_LINEAR, Core.BORDER_REPLICATE)
-        followRipples(refGray, pool.keep(evenGray(overall)), overall)
+        val correction = pool.keep(correction(reference, moving) ?: return null)
+        Mat().also { Imgproc.warpPerspective(moving, it, correction, reference.size(), Imgproc.INTER_LINEAR, Core.BORDER_REPLICATE) }
+    }
+
+    /** The homography that [align] applies to [moving]. */
+    internal fun correction(reference: Mat, moving: Mat): Mat? = MatPool().use { pool ->
+        matchDetails(pool.keep(evenGray(reference)), pool.keep(evenGray(moving)))
+    }
+
+    /** A copy of [moving] bent to follow [reference]'s ripples, smoothly and by less than a halo's width. */
+    fun bendOnto(reference: Mat, moving: Mat): Mat = MatPool().use { pool ->
+        followRipples(pool.keep(evenGray(reference)), pool.keep(evenGray(moving)), moving)
     }
 
     /** Gray with local contrast evened out, so shade and glare matter less. */
@@ -47,7 +57,7 @@ object FeatureAligner {
         return gray
     }
 
-    private fun overallCorrection(reference: Mat, moving: Mat): Mat? = MatPool().use { pool ->
+    private fun matchDetails(reference: Mat, moving: Mat): Mat? = MatPool().use { pool ->
         val sift = SIFT.create(MAX_FEATURES)
         val refPoints = pool.keep(MatOfKeyPoint()); val refDetail = pool.mat()
         val movPoints = pool.keep(MatOfKeyPoint()); val movDetail = pool.mat()
