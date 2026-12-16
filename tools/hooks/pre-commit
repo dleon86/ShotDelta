@@ -1,0 +1,45 @@
+#!/bin/sh
+# Blocks a commit if any photo in it carries metadata (location, time, device).
+# Install once per clone:  cp tools/hooks/pre-commit .git/hooks/
+#
+# It checks the staged copy of each image, which is what gets committed, not the file in the folder.
+# The rules live in PhotoPrivacyTest. Commits without images skip all this, so they stay instant.
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+staged=build/staged-images
+rm -rf "$staged"
+
+count=$(git diff --cached --name-only --diff-filter=d |
+    grep -ciE '\.(jpe?g|png|webp|gif|hei[cf]|avif|tiff?|dng|mp4|mov|pdf)"?$')
+[ "$count" -eq 0 ] && exit 0
+
+echo "Checking $count staged image(s) for metadata..."
+git diff --cached --name-only --diff-filter=d -z |
+    grep -ziE '\.(jpe?g|png|webp|gif|hei[cf]|avif|tiff?|dng|mp4|mov|pdf)$' |
+    git checkout-index -z --stdin --prefix="$staged/" || exit 1
+
+# Git sets these for hooks; they'd confuse the git commands the tests run.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
+# The system Java is too old for Gradle, so use Android Studio's if it's there.
+studio="/c/Program Files/Android/Android Studio/jbr"
+[ -d "$studio" ] && export JAVA_HOME="$studio"
+
+if output=$(./gradlew :vision:test --tests '*PhotoPrivacyTest.stagedImagesHaveNoMetadata' \
+    -PstagedImages="$staged" -PstagedCount="$count" --console=plain -i 2>&1); then
+    rm -rf "$staged"
+    exit 0
+fi
+
+rm -rf "$staged"
+echo
+echo "COMMIT BLOCKED."
+if echo "$output" | grep -q "must not be committed"; then
+    echo "$output" | grep "METADATA IN"
+    echo "Re-save the photo without metadata, git add it again, then commit."
+else
+    # Not being able to check counts as a failure: once a photo is committed, it stays in the history.
+    echo "The images couldn't be checked:"
+    reason=$(echo "$output" | grep -E "^e: |^ERROR|No tests found|Execution failed|AssertionError|is not recognized" | sort -u | head -8)
+    echo "${reason:-$(echo "$output" | tail -8)}"
+fi
+exit 1

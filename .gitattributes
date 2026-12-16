@@ -1,4 +1,5 @@
 gradlew text eol=lf
+tools/hooks/* text eol=lf
 *.bat text eol=crlf
 *.jar binary
 *.jpg binary

@@ -54,5 +54,5 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 
 ## Repo
 
-- Public GitHub repo. New photos from a phone hold GPS locations: strip the metadata before the first commit. `PhotoPrivacyTest` fails if any image git has or would add carries any, so run the tests before committing photos. Never commit secrets, keystores, `local.properties`, or personal data beyond the sample target photos.
+- Public GitHub repo. New photos from a phone hold GPS locations: strip the metadata before the first commit. `PhotoPrivacyTest` fails if any image git has or would add carries any, and `tools/hooks/pre-commit` (copied to `.git/hooks/`) blocks the commit; never bypass it with `--no-verify`. Never commit secrets, keystores, `local.properties`, or personal data beyond the sample target photos.
 - `.superpowers/` (brainstorm scratch files) is git-ignored.

@@ -29,6 +29,13 @@ tasks.test {
         include("**/*.tif", "**/*.tiff", "**/*.dng", "**/*.mp4", "**/*.mov", "**/*.pdf", ".gitignore")
         exclude("**/build/**", "**/.gradle/**", "**/.git/**", "**/.superpowers/**")
     }).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("images")
+    // Set by tools/hooks/pre-commit: a folder holding the images about to be committed, and how many.
+    providers.gradleProperty("stagedImages").orNull?.let {
+        systemProperty("stagedImages", rootProject.file(it).absolutePath)
+        systemProperty("stagedCount", providers.gradleProperty("stagedCount").get())
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("the staged images change every time") { true }
+    }
     systemProperty("repoDir", rootProject.projectDir.absolutePath)
     systemProperty("shotsDir", rootProject.file("shots/001").absolutePath)
     systemProperty("shots002Dir", rootProject.file("shots/002").absolutePath)

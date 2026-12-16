@@ -14,6 +14,14 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 ./gradlew :app:installDebug                                   # build and install to the connected phone
 ```
 
+## Photos and privacy
+
+The repo is public, and phone photos carry GPS locations. Install this hook once after cloning; it blocks any commit that contains an image with metadata:
+
+```bash
+cp tools/hooks/pre-commit .git/hooks/
+```
+
 ## Share with testers
 
 Testers get a signed release APK and the manual ([`docs/manual/manual.html`](docs/manual/manual.html)), which covers installing.

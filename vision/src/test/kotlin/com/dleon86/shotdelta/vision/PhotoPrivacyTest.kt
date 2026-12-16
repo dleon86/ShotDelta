@@ -2,6 +2,7 @@ package com.dleon86.shotdelta.vision
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
@@ -23,6 +24,17 @@ class PhotoPrivacyTest {
         assertTrue("found only ${images.size} images, so the search is broken", images.size > 30)
         val problems = images.associate { it.relativeTo(root).invariantSeparatorsPath to findMetadata(it.readBytes()) }.filterValues { it.isNotEmpty() }
         assertEquals("These images must not be committed", emptyMap<String, List<String>>(), problems)
+    }
+
+    /** Run by the pre-commit hook (tools/hooks) on the staged copies. Skipped in a normal test run. */
+    @Test fun stagedImagesHaveNoMetadata() {
+        val folder = System.getProperty("stagedImages")
+        assumeTrue("only for the pre-commit hook", folder != null)
+        val images = File(folder).walk().filter { it.isFile }.toList()
+        assertEquals("not every staged image was checked", System.getProperty("stagedCount").toInt(), images.size)
+        val problems = images.associate { it.relativeTo(File(folder)).invariantSeparatorsPath to findMetadata(it.readBytes()) }.filterValues { it.isNotEmpty() }
+        problems.forEach { (name, found) -> println("METADATA IN $name: ${found.joinToString("; ")}") }
+        assertTrue("${problems.size} staged images must not be committed", problems.isEmpty())
     }
 
     @Test fun catchesMetadata() {
